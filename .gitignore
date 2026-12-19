@@ -58,3 +58,5 @@ hs_err_pid*
 replay_pid*
 /dump.rdb
 /.qwen/
+/.codebuddy/
+/.workbuddy/
