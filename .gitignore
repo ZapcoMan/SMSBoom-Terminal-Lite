@@ -61,7 +61,6 @@ replay_pid*
 /.codebuddy/
 /.workbuddy/
 # 本项目补充
-.env
 .venv/
 __pycache__/
 .workbuddy/
