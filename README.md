@@ -11,23 +11,27 @@ SMSBoom-Terminal-Lite 是一个基于 Python 的终端短信测试工具，采�
 - 🏗️ **面向对象设计** - 清晰的类结构和职责分离
 - 🔧 **易于扩展** - 支持动态添加/禁用接口
 - 📝 **完善的日志系统** - 详细记录运行状态
+- 🔐 **凭据外置** - 第三方 Cookie/Token/签名统一走 `${VAR}` 环境变量（`.env`），不再明文入库
 
 ## ✨ 功能特性
 
 - 🎨 **彩色终端界面** - 支持打字机效果输出和清屏功能
 - 📊 **实时进度显示** - 原地更新的进度条，显示成功/失败统计
 - 🔄 **自动循环执行** - 支持多轮循环，每轮间隔5秒倒计时
-- 🌐 **配置驱动接口** - 95+ 个短信接口，完全通过 JSON 配置管理
-- ⌨️ **交互式操作** - 手机号验证、操作确认等安全机制
-- 📋 **详细日志记录** - 自动记录所有请求到 smsboom.log 文件
+- 🌐 **配置驱动接口** - 96 个短信接口配置（41 个启用且结构有效，其中 13 个需配置 `.env` 凭据；55 个结构无效已禁用）
+- ⌨️ **交互式操作** - 手机号验证（`^1[3-9]\d{9}$`）、操作确认（脱敏展示）
+- 📋 **详细日志记录** - 自动记录请求到脚本同目录的 `smsboom.log` 文件
 - 🎲 **随机任务调度** - 每轮任务顺序随机打乱，避免固定模式
+- 🧠 **健康感知调度** - 按最近 20 次结果滑动评级：A×3 / B×1.5 / C×0.5 / D 自动禁用；连续失败 3 次降级为 C
+- ✅ **请求质量判定** - HTTP 状态码 + 响应体业务码/失败文案综合判定成功，不再把"HTTP 200 但业务失败"计为成功
 
 ## 🛠️ 技术栈
 
 - **Python 3.8+** - 现代 Python 特性（类型提示、数据类等）
-- **requests==2.33.1** - HTTP 请求库
+- **requests==2.34.2** - HTTP 请求库（默认校验 TLS 证书，可用 `verify_tls` 关闭）
 - **colorama==0.4.6** - 跨平台终端颜色支持
-- **urllib3==2.6.3** - URL 处理和 SSL 警告抑制
+- **urllib3==2.8.1** - URL 处理和 SSL 警告抑制
+- 其余 `certifi` / `charset-normalizer` / `idna` 为 requests 的传递依赖，版本见 `requirements.txt`
 
 
 ## 🚀 快速开始
@@ -44,27 +48,44 @@ pip install -r requirements.txt
 pip install requests colorama urllib3
 ```
 
-### 2. 运行程序
+### 2. 配置凭据（可选）
+
+接口的 Cookie / Token / 签名等凭据不再写在 JSON 里，而是 `${VAR}` 占位符：
+
+```bash
+cp .env.example .env
+# 编辑 .env，按注释填入需要的 SMSBOOM_Ixx_* 变量
+```
+
+未配置对应变量的接口会在启动时的结构校验阶段被标记"缺少环境变量"并跳过；结构无效的接口不会请求。`.env` 已被 `.gitignore` 忽略，**不要提交**。凭据历史上曾以明文提交过，请到对应平台重置/轮换，不要复用旧值。
+
+### 3. 运行程序
 
 ```bash
 python SMSBoom_Refactored.py
 ```
 
-### 3. 使用流程
+程序启动时会先做一次**接口结构校验**（本地静态检查，不发网络请求），然后进入循环发送。
+
+### 4. 使用流程
 
 1. **启动程序** - 显示 Logo 和免责声明
-2. **输入手机号** - 输入11位数字手机号（输入 `q` 退出）
-3. **确认操作** - 确认目标号码后开始执行
-4. **查看进度** - 实时显示发送进度和统计信息
-5. **自动循环** - 每轮完成后自动进入下一轮
+2. **输入手机号** - 输入 11 位大陆手机号（`1` 开头、第二位 `3-9`，输入 `q` 退出）
+3. **确认操作** - 确认脱敏后的目标号码（`138****8000`）后开始执行
+4. **结构校验** - 标记结构无效/缺少环境变量的接口，写入健康缓存
+5. **查看进度** - 实时显示发送进度和统计信息
+6. **自动循环** - 每轮完成后按 `delay_between_cycles` 倒计时进入下一轮
 
 ## 📁 项目结构
 
 ```
 SMSBoom-Terminal-Lite/
-├── SMSBoom_Refactored.py         # 主程序（420行，抽象化设计）
-├── interfaces_complete.json      # 接口配置文件（95个接口）
+├── SMSBoom_Refactored.py         # 主程序（909行，抽象化设计）
+├── interfaces_complete.json      # 接口配置文件（96个接口）
+├── interface_health_cache.json   # 健康状态缓存（运行后自动更新）
 ├── requirements.txt              # Python 依赖清单
+├── .env.example                  # 环境变量模板（47个凭据变量名）
+├── .env                          # 本地凭据（自行创建，已被忽略）
 ├── smsboom.log                   # 运行日志文件（自动生成）
 ├── README.md                     # 项目说明文档
 ├── LICENSE                       # 许可证文件
@@ -74,6 +95,8 @@ SMSBoom-Terminal-Lite/
 └── .idea/                        # IDE 配置文件
 ```
 
+> 所有数据文件（配置、缓存、日志、`.env`）均相对于脚本所在目录解析，可在任意工作目录下启动。
+
 ## 🏗️ 代码架构
 
 ### 核心组件
@@ -82,15 +105,18 @@ SMSBoom-Terminal-Lite/
 
 #### 1. **SMSInterface** - 短信接口配置类
 - 封装单个短信接口的完整配置
-- 支持 GET/POST/PUT/DELETE 多种请求方法
-- 内置 `{phone}` 占位符替换机制
-- 自动处理 JSON 和表单两种内容类型
+- 支持 GET/POST/PUT/DELETE 多种请求方法、URL 参数（`params`）与请求体模板
+- 内置 `{phone}` 占位符替换机制与 `${VAR}` 环境变量展开
+- 自动处理 JSON（含 `""{{...}}""` 历史格式归一化）和表单两种内容类型
+- 自动合并 URL 路径重复斜杠、剔除手写的 `Content-Length`
+- 支持连接类错误重试（`retries`）与 TLS 校验开关（`verify_tls`，默认开启）
+- `send()` 同时判定 HTTP 状态与响应体业务码/失败文案
 
 #### 2. **InterfaceManager** - 接口管理器
-- 从 `interfaces_complete.json` 加载所有接口配置
-- 管理接口的启用/禁用状态
-- 支持权重调度（每个接口可设置调用次数）
-- 提供动态添加/禁用接口的API
+- 从脚本同目录的 `interfaces_complete.json` 加载接口与 `settings`
+- 解析失败时记录错误并回退到默认禁用测试接口，不再静默产生空列表
+- 管理接口的启用/禁用状态，提供动态添加/禁用接口的 API
+- 支持权重调度（每个接口可设置调用次数，并与健康等级相乘）
 
 #### 3. **ProgressTracker** - 进度追踪器
 - 实时计算成功率和失败率
@@ -107,8 +133,15 @@ SMSBoom-Terminal-Lite/
 #### 5. **SMSBoomEngine** - 主引擎（协调器）
 - 整合所有组件
 - 控制程序主流程
-- 管理循环执行逻辑
-- 异常处理和优雅退出
+- 管理循环执行逻辑，读取 `settings` 中的延迟/重试/日志级别/TLS 配置
+- 异常处理和优雅退出（中断时保存健康缓存）
+
+#### 6. **InterfaceHealthManager** - 健康管理器
+- 启动时做接口**结构校验**（URL/模板/占位符/环境变量，纯本地检查，不发请求）
+- 记录每次请求结果，按**最近 20 次滑动窗口**计算成功率并评级（A≥70%、B≥40%、C≥15%、D<15%）
+- 动态权重：A=3.0、B=1.5、C=0.5、D=0.0；**D 级权重为 0，直接跳过不调度**
+- 连续失败达到 3 次时，A/B 级降级为 C 观察
+- 每轮结束后持久化到 `interface_health_cache.json`（含 `recent_results` 窗口与累计统计）
 
 
 
@@ -131,7 +164,7 @@ SMSBoom-Terminal-Lite/
 {
   "version": "2.0",
   "description": "SMSBoom完整接口配置",
-  "total_interfaces": 95,
+  "total_interfaces": 96,
   "interfaces": [
     {
       "name": "接口名称",
@@ -156,21 +189,37 @@ SMSBoom-Terminal-Lite/
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `name` | string | ✅ | 接口名称（用于日志和显示） |
-| `url` | string | ✅ | 请求URL，支持 `{phone}` 占位符 |
+| `url` | string | ✅ | 请求URL，支持 `{phone}` 与 `${VAR}` 占位符 |
 | `method` | string | ❌ | HTTP方法：GET/POST/PUT/DELETE（默认POST） |
-| `headers` | object | ❌ | 请求头字典（可选） |
+| `headers` | object | ❌ | 请求头字典（凭据值写 `${SMSBOOM_...}`） |
+| `params` | object | ❌ | URL查询参数字典，值支持 `{phone}` / `${VAR}` |
 | `data_template` | string | ❌ | 请求体模板，支持 `{phone}` 占位符 |
-| `content_type` | string | ❌ | 内容类型：`application/json` 或 `application/x-www-form-urlencoded` |
-| `timeout` | integer | ❌ | 超时时间（秒），默认5秒 |
+| `content_type` | string | ❌ | 内容类型：`application/json`、`application/x-www-form-urlencoded` 或 `text/plain` |
+| `timeout` | integer | ❌ | 超时时间（秒），默认取 `settings.default_timeout` |
 | `enabled` | boolean | ❌ | 是否启用该接口，默认true |
-| `weight` | integer | ❌ | 权重（每轮调用次数），默认1次 |
+| `weight` | integer | ❌ | 权重（每轮基础调用次数），默认1次 |
+| `retries` | integer | ❌ | 连接类错误重试次数，默认取 `settings.max_retries` |
+| `verify_tls` | boolean | ❌ | 是否校验 TLS 证书，默认取 `settings.verify_tls`（true） |
+
+### 全局运行参数（`settings`）
+
+| 字段 | 默认值 | 说明 |
+|------|--------|------|
+| `default_timeout` | 5 | 接口未单独指定时的超时秒数 |
+| `max_retries` | 3 | 连接错误重试次数（仅连接/超时类异常重试） |
+| `delay_between_requests` | 0.05 | 每个任务之间的间隔秒数 |
+| `delay_between_cycles` | 5 | 每轮结束后的倒计时秒数 |
+| `enable_logging` | true | 保留字段（当前日志始终写入 `smsboom.log`） |
+| `log_level` | INFO | 日志级别：DEBUG/INFO/WARNING/ERROR/CRITICAL |
+| `verify_tls` | true | 全局 TLS 校验证书开关；仅对证书异常的接口单独设 `false` |
 
 ### 占位符使用
 
 - **URL中的占位符**: `https://api.example.com/send?phone={phone}`
 - **请求体中的占位符**: `{"mobile": "{phone}"}`
+- **凭据占位符**: 请求头/URL/模板中的 `${SMSBOOM_I01_SIGNATURE}` 会从环境变量或同目录 `.env` 读取
 
-程序会自动将 `{phone}` 替换为实际手机号。
+程序会自动将 `{phone}` 替换为实际手机号。接口若在 URL、参数和模板中都没有 `{phone}`，结构校验会判定无效并跳过。
 
 ### 禁用接口
 
@@ -185,14 +234,28 @@ SMSBoom-Terminal-Lite/
 
 ### 调整调用频率
 
-通过 `weight` 参数控制每个接口的调用次数：
+通过 `weight` 参数控制每个接口的基础调用次数，实际每轮次数为 `max(1, round(weight × 健康动态权重))`）：
 
 ```json
 {
   "name": "高频接口",
-  "weight": 3  // 每轮调用3次
+  "weight": 3  // 基础权重3，A 级时每轮 3×3=9 次
 }
 ```
+
+| 健康等级 | 动态权重 | 每轮次数（weight=1 时） |
+|----------|----------|--------------------------|
+| A（成功率≥70%） | 3.0 | 3 次 |
+| B（成功率≥40%） | 1.5 | 2 次 |
+| C（成功率≥15%） | 0.5 | 1 次 |
+| D（成功率<15% 或结构无效） | 0.0 | **0 次（跳过）** |
+
+### 🔐 凭据与环境变量
+
+- 接口配置中**不再保存明文 Cookie/Token/签名**，统一写成 `${SMSBOOM_Ixx_*}` 形式；变量名与所属接口见 `.env.example`（共 47 个）。
+- 程序启动时读取脚本同目录的 `.env`（`KEY=VALUE`，不覆盖已存在的系统环境变量）。
+- 结构校验阶段会检查环境变量是否缺失；缺失的接口标记"缺少环境变量"并跳过，不会发出半截凭据的请求。
+- 历史提交里的旧凭据仍然存在且有效，请到对应平台重置/轮换；`.env` 已在 `.gitignore` 中。
 
 ## 📊 运行示例
 
@@ -200,7 +263,7 @@ SMSBoom-Terminal-Lite/
 
 ```
 +-----------------------------------+
-|     SMSBoom Terminal Lite v2.0    |
+|     SMSBoom Terminal Lite v2.3    |
 +-----------------------------------+
       抽象化重构版 - 更安全高效
 
@@ -287,12 +350,13 @@ SMSBoom-Terminal-Lite/
 ### Q1: 为什么某些接口不工作？
 
 **A**: 可能的原因：
-- 第三方接口已更新API地址或参数格式
-- 接口增加了验证码或其他防护机制
+- 第三方接口已更新API地址或参数格式（结构校验失败会被标记并跳过）
+- 接口引用的 `${SMSBOOM_*}` 环境变量未在 `.env` 中配置（日志记录"缺少环境变量"）
+- 接口增加了验证码或其他防护机制，或业务返回失败码（已不再计为成功）
 - 网络连接问题或超时
 - 接口暂时关闭或维护
 
-**解决方案**：在 `interfaces_complete.json` 中将失效接口的 `enabled` 设置为 `false`
+**解决方案**：查看 `smsboom.log` 中"接口结构校验未通过"的原因；修正模板或补齐 `.env`；确实失效的接口在 `interfaces_complete.json` 中设置 `"enabled": false`
 
 ### Q2: 如何添加新的短信接口？
 
@@ -320,10 +384,10 @@ SMSBoom-Terminal-Lite/
 
 ### Q4: 如何调整接口调用频率？
 
-**A**: 修改接口配置中的 `weight` 参数：
-- `weight: 1` - 每轮调用1次（默认）
-- `weight: 3` - 每轮调用3次
-- `weight: 0` - 不调用（等同于禁用）
+**A**: 修改接口配置中的 `weight` 参数，实际次数还会乘以健康等级动态权重（A=3.0、B=1.5、C=0.5、D=0.0 跳过）：
+- `weight: 1` - 默认基础权重
+- `weight: 3` - 基础权重 3，A 级时每轮 9 次
+- 若接口被判为 D 级或结构无效，无论 `weight` 多大都不会被调度
 
 ### Q5: 程序会一直运行吗？
 
@@ -339,9 +403,17 @@ SMSBoom-Terminal-Lite/
 
 **A**: 
 1. Fork 本项目
-2. 在 `interfaces_complete.json` 中添加新接口配置
-3. 测试确保接口可用
+2. 在 `interfaces_complete.json` 中添加新接口配置，凭据写成 `${SMSBOOM_Ixx_*}` 占位并在 `.env.example` 登记变量名
+3. 测试确保接口可用且结构校验通过
 4. 提交 Pull Request
+
+### Q8: 接口全部被跳过 / 提示"没有可用的接口任务"？
+
+**A**: 
+1. 先看启动时的结构校验汇总：`✓ 可用 / ✗ 无效` 数量
+2. 查看脚本同目录 `smsboom.log` 中的"接口结构校验未通过"记录与具体原因（JSON模板无效、缺少 `{phone}`、缺少环境变量等）
+3. 若提示缺少环境变量：`cp .env.example .env` 并填写；只填自己拥有的凭据
+4. 确认 `interfaces_complete.json` 中 `enabled` 为 `true` 的接口至少有一个通过校验
 
 ## 📝 开发路线图
 
@@ -351,9 +423,12 @@ SMSBoom-Terminal-Lite/
 - [x] 配置文件外置化（JSON格式）
 - [x] 日志系统集成
 - [x] 类型提示和数据类
-- [x] 95+ 个接口配置
+- [x] 96 个接口配置（41 个启用且结构有效，55 个已禁用）
 - [x] 实时进度条显示
 - [x] 自动循环执行
+- [x] 接口健康管理（结构校验 + 滑动窗口评级 + 动态权重调度）
+- [x] 凭据环境变量外置（`.env`）
+- [x] 路径与工作目录解耦、业务级成功判定
 
 ### 计划中 🚧
 
@@ -361,7 +436,7 @@ SMSBoom-Terminal-Lite/
 - [ ] **代理池** - 支持HTTP代理轮换
 - [ ] **结果导出** - 导出为CSV/Excel格式
 - [ ] **Web管理界面** - 可视化配置和管理接口
-- [ ] **接口有效性检测** - 自动测试并标记失效接口
+- [ ] **接口有效性检测** - 当前仅结构校验，尚未做联网探活
 - [ ] **智能速率控制** - 根据响应动态调整请求频率
 - [ ] **单元测试** - 提高代码覆盖率
 - [ ] **Docker支持** - 容器化部署
