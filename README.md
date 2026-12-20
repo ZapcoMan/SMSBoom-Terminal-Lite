@@ -1,498 +1,326 @@
 # SMSBoom-Terminal-Lite
 
-> ⚠️ **免责声明**: 本工具仅用于学习交流和安全测试目的。请确保您的使用符合当地法律法规。任何滥用行为导致的后果由使用者自行承担。
+<div align="center">
+![Python](https://img.shields.io/badge/Python-3.8%2B-blue)
+![requests](https://img.shields.io/badge/requests-2.34.2-brightgreen)
+![Interfaces](https://img.shields.io/badge/Interfaces-9-orange)
+![Health](https://img.shields.io/badge/Health%20Check-8%2F9%20valid-green)
+![License](https://img.shields.io/badge/License-GPL--3.0-yellow)
 
-## 📖 项目简介
+**基于 Python 的配置驱动终端短信接口测试工具（二次开发版）**
 
-SMSBoom-Terminal-Lite 是一个基于 Python 的终端短信测试工具，采用抽象化设计和配置驱动架构，通过调用多个第三方平台的短信接口进行功能测试。
+[快速开始](#-快速开始) • [接口配置](#-接口配置) • [健康缓存与调度](#-健康缓存与调度) • [常见问题](#-常见问题)
+</div>
 
-**核心特点**：
-- 🎯 **完全配置驱动** - 所有接口配置外置到 JSON 文件
-- 🏗️ **面向对象设计** - 清晰的类结构和职责分离
-- 🔧 **易于扩展** - 支持动态添加/禁用接口
-- 📝 **完善的日志系统** - 详细记录运行状态
-- 🔐 **凭据外置** - 第三方 Cookie/Token/签名统一走 `${VAR}` 环境变量（`.env`），接口 JSON 中不再明文保存
+---
 
-## ✨ 功能特性
+## 📋 项目简介
 
-- 🎨 **彩色终端界面** - 支持打字机效果输出和清屏功能
-- 📊 **实时进度显示** - 原地更新的进度条，显示成功/失败统计
-- 🔄 **自动循环执行** - 支持多轮循环，每轮间隔5秒倒计时
-- 🌐 **配置驱动接口** - 96 个短信接口配置（41 个启用且结构有效，其中 13 个需配置 `.env` 凭据；55 个结构无效已禁用）
-- ⌨️ **交互式操作** - 手机号验证（`^1[3-9]\d{9}$`）、操作确认（脱敏展示）
-- 📋 **详细日志记录** - 自动记录请求到脚本同目录的 `smsboom.log` 文件
-- 🎲 **随机任务调度** - 每轮任务顺序随机打乱，避免固定模式
-- 🧠 **健康感知调度** - 按最近 20 次结果滑动评级：A×3 / B×1.5 / C×0.5 / D 自动禁用；连续失败 3 次降级为 C
-- ✅ **请求质量判定** - HTTP 状态码 + 响应体业务码/失败文案综合判定成功，不再把"HTTP 200 但业务失败"计为成功
+SMSBoom-Terminal-Lite 是一个单文件、配置驱动的 Python 终端工具：读取 `interfaces_complete.json` 中的第三方短信接口配置，在终端中交互式输入目标手机号后循环调度并发送请求，同时通过健康缓存动态调整各接口的调用权重。
 
-## 🛠️ 技术栈
+本项目由上游仓库 [MallocPointer/SMSBoom-Terminal](https://github.com/MallocPointer/SMSBoom-Terminal) 二次开发而来，沿用其配置外置与终端交互思路，并重构为面向对象架构、增加健康调度、业务级成功判定与凭据环境变量机制。完整来源说明见 [🙏 致谢与上游](#-致谢与上游)。
 
-- **Python 3.8+** - 现代 Python 特性（类型提示、数据类等）
-- **requests==2.34.2** - HTTP 请求库（默认校验 TLS 证书，可用 `verify_tls` 关闭）
-- **colorama==0.4.6** - 跨平台终端颜色支持
-- **urllib3==2.8.1** - URL 处理和 SSL 警告抑制
-- 其余 `certifi` / `charset-normalizer` / `idna` 为 requests 的传递依赖，版本见 `requirements.txt`
+> ⚠️ **免责声明**：本工具仅用于学习交流与授权范围内的安全测试，请确保使用符合当地法律法规，任何滥用行为导致的后果由使用者自行承担。
 
+> 📚 **原 README 多余内容去向**：原说明书中较长的架构、配置字段、运行示例、注意事项、防护建议、完整 FAQ 与路线图已拆分到 `docs/` 目录：
+> - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 代码架构、核心组件、健康评级与调度算法、请求判定、重试与日志
+> - [docs/CONFIGURATION.md](docs/CONFIGURATION.md) — 接口配置字段、全局 `settings`、占位符、凭据与环境变量、结构校验规则
+> - [docs/USAGE.md](docs/USAGE.md) — 运行示例、注意事项、防护建议、完整 FAQ、开发路线图
+
+### ✨ 核心特性
+
+- 🎯 **完全配置驱动**：9 个接口全部外置到 `interfaces_complete.json`，改接口无需改代码
+- 🏗️ **面向对象架构**：接口、管理器、健康管理器、进度追踪、UI、引擎职责分离
+- 🧠 **健康感知调度**：按最近 20 次结果滑动评级，A×3 / B×1.5 / C×0.5 / D 跳过；连续失败 3 次降级观察
+- ✅ **业务级成功判定**：HTTP 状态码 + 响应体业务码/失败文案综合判定，不再把"HTTP 200 但业务失败"计为成功
+- 🔐 **凭据集中管理**：Cookie / Token / 签名统一走 `${SMSBOOM_*}` 环境变量，真实值放 `.env` 随仓库提供
+- ⚙️ **全局参数可配**：超时、重试、请求间隔、轮次间隔、日志级别、TLS 校验均在 `settings` 中配置
+- 🛡️ **安全默认值**：TLS 证书校验默认开启、手机号严格校验并脱敏展示、缺失环境变量的接口直接跳过
+- 📝 **路径无关**：配置、缓存、日志、`.env` 均按脚本所在目录解析，可从任意工作目录启动
+
+### 🛠️ 技术栈
+
+| 分类 | 技术 |
+|------|------|
+| **运行环境** | Python 3.8+ |
+| **HTTP 请求** | requests 2.34.2、urllib3 2.8.1 |
+| **终端界面** | colorama 0.4.6（彩色输出、进度条、清屏） |
+| **配置** | JSON（接口配置 + 健康缓存）、`.env`（环境变量） |
+| **日志** | 标准库 `logging`，输出到 `smsboom.log` |
+| **许可证** | GNU General Public License v3.0 |
+
+---
 
 ## 🚀 快速开始
 
-### 1. 安装依赖
+### ⚡ 方式一：直接运行（推荐，3 步启动）
+
+```bash
+# 1. 安装依赖
+python -m pip install -r requirements.txt
+
+# 2. 确认 .env 存在（仓库已自带并填好当前唯一变量，克隆后无需额外配置）
+# 3. 启动程序
+python SMSBoom_Refactored.py
+```
+
+✅ 接口配置、健康缓存、凭据均已随仓库提供，无需数据库或额外服务
+✅ 启动后按提示输入 11 位手机号并确认即可
+
+---
+
+### 💻 方式二：手动部署（开发模式）
+
+#### 前置要求
+
+- Python 3.8+
+- pip（随 Python 安装）
+- 能访问第三方接口的网络环境
+
+#### 1. 创建并激活虚拟环境（可选但推荐）
+
+```bash
+python -m venv .venv
+
+# Windows
+.venv\Scripts\activate
+
+# Linux / macOS
+source .venv/bin/activate
+```
+
+#### 2. 安装依赖
 
 ```bash
 pip install -r requirements.txt
 ```
 
-或手动安装：
+#### 3. 检查 `.env`
 
 ```bash
-pip install requests colorama urllib3
+# 当前仅需 1 个变量：SMSBOOM_I08_REFERER_OPENID
+# 仓库中的 .env 已填好真实值；如需重建可参考 .env.example
 ```
 
-### 2. 配置凭据（随仓库提供）
-
-接口的 Cookie / Token / 签名等凭据不再写在 JSON 里，而是 `${VAR}` 占位符：
-
-```bash
-# .env 已随仓库提交并填好 47 个 SMSBOOM_Ixx_* 变量，克隆后可直接运行
-# 如需手工维护或覆盖，可参考 .env.example 的注释（变量名与所属接口）
-```
-
-未配置对应变量的接口会在启动时的结构校验阶段被标记"缺少环境变量"并跳过；结构无效的接口不会请求。`.env` 含真实第三方凭据，请仅在可信/私有仓库中传播；如凭据外泄，请到对应平台重置/轮换。
-
-### 3. 运行程序
+#### 4. 启动程序
 
 ```bash
 python SMSBoom_Refactored.py
 ```
 
-程序启动时会先做一次**接口结构校验**（本地静态检查，不发网络请求），然后进入循环发送。
+✅ 启动时先执行接口结构校验（本地静态检查，不发网络请求）
+✅ 所有数据文件路径基于脚本目录，可在任意工作目录执行
 
-### 4. 使用流程
+---
 
-1. **启动程序** - 显示 Logo 和免责声明
-2. **输入手机号** - 输入 11 位大陆手机号（`1` 开头、第二位 `3-9`，输入 `q` 退出）
-3. **确认操作** - 确认脱敏后的目标号码（`138****8000`）后开始执行
-4. **结构校验** - 标记结构无效/缺少环境变量的接口，写入健康缓存
-5. **查看进度** - 实时显示发送进度和统计信息
-6. **自动循环** - 每轮完成后按 `delay_between_cycles` 倒计时进入下一轮
+### 使用流程
+
+1. **启动程序** — 显示 Logo 与免责声明
+2. **输入手机号** — 11 位大陆手机号（`^1[3-9]\d{9}$`），输入 `q` 退出
+3. **确认操作** — 以脱敏形式（如 `138****8000`）二次确认
+4. **结构校验** — 标记结构无效/缺少环境变量的接口并写入健康缓存
+5. **按 Enter 开始** — 每轮按健康权重生成任务并随机打乱顺序
+6. **实时进度** — 显示成功/失败统计；每轮结束后倒计时进入下一轮
+7. **中断** — 按 `Ctrl+C` 退出并保存健康缓存
+
+---
 
 ## 📁 项目结构
 
 ```
 SMSBoom-Terminal-Lite/
-├── SMSBoom_Refactored.py         # 主程序（909行，抽象化设计）
-├── interfaces_complete.json      # 接口配置文件（96个接口）
-├── interface_health_cache.json   # 健康状态缓存（运行后自动更新）
-├── requirements.txt              # Python 依赖清单
-├── .env.example                  # 环境变量模板（47个凭据变量名）
-├── .env                          # 真实凭据（随仓库提交，启动时自动加载）
-├── smsboom.log                   # 运行日志文件（自动生成）
-├── README.md                     # 项目说明文档
-├── LICENSE                       # 许可证文件
-├── .gitignore                    # Git 忽略配置
-├── .venv/                        # 虚拟环境（可选）
-├── __pycache__/                  # Python 缓存目录
-└── .idea/                        # IDE 配置文件
+├── 📄 README.md                    # 项目说明（本文件）
+├── 📄 SMSBoom_Refactored.py        # 主程序（909 行，单文件）
+├── 📄 interfaces_complete.json     # 接口配置（9 个接口 + settings + statistics）
+├── 📄 interface_health_cache.json  # 接口健康缓存（运行后自动更新）
+├── 📄 requirements.txt             # Python 依赖清单
+├── 📄 .env                         # 真实凭据（随仓库提交，启动时自动加载）
+├── 📄 .env.example                 # 环境变量模板（仅变量名）
+├── 📄 smsboom.log                  # 运行日志（自动生成，已被 .gitignore 忽略）
+├── 📄 LICENSE                      # GPL-3.0 许可证
+├── 📄 .gitignore                   # Git 忽略配置
+├── 📂 docs/                        # 从原 README 拆分出的详细文档
+│   ├── 📄 ARCHITECTURE.md          # 代码架构与调度算法
+│   ├── 📄 CONFIGURATION.md         # 接口配置与全局参数
+│   └── 📄 USAGE.md                 # 运行示例、注意事项、FAQ、路线图
+├── 📂 .venv/                       # 虚拟环境（可选，已忽略）
+├── 📂 __pycache__/                 # Python 字节码缓存（已忽略）
+└── 📂 .idea/                       # IDE 配置（已忽略）
 ```
 
 > 所有数据文件（配置、缓存、日志、`.env`）均相对于脚本所在目录解析，可在任意工作目录下启动。
 
-## 🏗️ 代码架构
+---
 
-### 核心组件
+## 🧪 验证说明
 
-采用面向对象设计，主要包含5个核心类：
+项目目前**没有自动化单元测试套件**（原 `test_json_interfaces.py` 已移除），采用以下方式验证当前代码与配置：
 
-#### 1. **SMSInterface** - 短信接口配置类
-- 封装单个短信接口的完整配置
-- 支持 GET/POST/PUT/DELETE 多种请求方法、URL 参数（`params`）与请求体模板
-- 内置 `{phone}` 占位符替换机制与 `${VAR}` 环境变量展开
-- 自动处理 JSON（含 `""{{...}}""` 历史格式归一化）和表单两种内容类型
-- 自动合并 URL 路径重复斜杠、剔除手写的 `Content-Length`
-- 支持连接类错误重试（`retries`）与 TLS 校验开关（`verify_tls`，默认开启）
-- `send()` 同时判定 HTTP 状态与响应体业务码/失败文案
+| 验证项 | 验证方式 | 当前结果 |
+|--------|----------|----------|
+| 语法检查 | `python -m py_compile SMSBoom_Refactored.py` | ✅ 通过 |
+| 接口结构校验 | 启动探活（本地静态检查） | ✅ 8 / 9 通过（`request_url9` 无 `{phone}` 占位） |
+| 首轮调度任务 | `InterfaceManager.get_weighted_tasks()` | ✅ 24 个任务（8 个有效接口 × A 级权重 3） |
+| 健康缓存 | `interface_health_cache.json` | 9 条接口均有记录，最近更新 `2026-12-20 08:21:06` |
+| 业务判定 / 重试 / TLS / 占位符 | 桩响应测试（`requests` 替换为假响应） | ✅ 通过（详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)） |
 
-#### 2. **InterfaceManager** - 接口管理器
-- 从脚本同目录的 `interfaces_complete.json` 加载接口与 `settings`
-- 解析失败时记录错误并回退到默认禁用测试接口，不再静默产生空列表
-- 管理接口的启用/禁用状态，提供动态添加/禁用接口的 API
-- 支持权重调度（每个接口可设置调用次数，并与健康等级相乘）
+**快速自检：**
 
-#### 3. **ProgressTracker** - 进度追踪器
-- 实时计算成功率和失败率
-- 原地更新进度条（不换行）
-- 彩色显示（绿色成功/红色失败）
-
-#### 4. **UIController** - 用户界面控制器
-- Logo 和免责声明显示
-- 打字机效果输出
-- 手机号格式验证（11位数字）
-- 操作确认机制
-- 跨平台清屏功能
-
-#### 5. **SMSBoomEngine** - 主引擎（协调器）
-- 整合所有组件
-- 控制程序主流程
-- 管理循环执行逻辑，读取 `settings` 中的延迟/重试/日志级别/TLS 配置
-- 异常处理和优雅退出（中断时保存健康缓存）
-
-#### 6. **InterfaceHealthManager** - 健康管理器
-- 启动时做接口**结构校验**（URL/模板/占位符/环境变量，纯本地检查，不发请求）
-- 记录每次请求结果，按**最近 20 次滑动窗口**计算成功率并评级（A≥70%、B≥40%、C≥15%、D<15%）
-- 动态权重：A=3.0、B=1.5、C=0.5、D=0.0；**D 级权重为 0，直接跳过不调度**
-- 连续失败达到 3 次时，A/B 级降级为 C 观察
-- 每轮结束后持久化到 `interface_health_cache.json`（含 `recent_results` 窗口与累计统计）
-
-
-
-### 设计优势
-
-✅ **配置与代码分离** - 修改接口无需改动代码  
-✅ **高内聚低耦合** - 每个类职责单一明确  
-✅ **类型安全** - 使用 Python 类型提示和数据类  
-✅ **易于测试** - 组件独立，便于单元测试  
-✅ **可扩展性强** - 轻松添加新接口或功能模块
-
-
-## ⚙️ 配置说明
-
-### 接口配置文件
-
-所有短信接口配置在 `interfaces_complete.json` 文件中：
-
-```json
-{
-  "version": "2.0",
-  "description": "SMSBoom完整接口配置",
-  "total_interfaces": 96,
-  "interfaces": [
-    {
-      "name": "接口名称",
-      "url": "https://api.example.com/sms?phone={phone}",
-      "method": "POST",
-      "headers": {
-        "Content-Type": "application/json",
-        "User-Agent": "Mozilla/5.0..."
-      },
-      "data_template": "{\"mobile\":\"{phone}\"}",
-      "content_type": "application/json",
-      "timeout": 5,
-      "enabled": true,
-      "weight": 1
-    }
-  ]
-}
+```bash
+python -m py_compile SMSBoom_Refactored.py   # 语法检查
+python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总与健康报告
 ```
 
-### 配置项说明
-
-| 字段 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| `name` | string | ✅ | 接口名称（用于日志和显示） |
-| `url` | string | ✅ | 请求URL，支持 `{phone}` 与 `${VAR}` 占位符 |
-| `method` | string | ❌ | HTTP方法：GET/POST/PUT/DELETE（默认POST） |
-| `headers` | object | ❌ | 请求头字典（凭据值写 `${SMSBOOM_...}`） |
-| `params` | object | ❌ | URL查询参数字典，值支持 `{phone}` / `${VAR}` |
-| `data_template` | string | ❌ | 请求体模板，支持 `{phone}` 占位符 |
-| `content_type` | string | ❌ | 内容类型：`application/json`、`application/x-www-form-urlencoded` 或 `text/plain` |
-| `timeout` | integer | ❌ | 超时时间（秒），默认取 `settings.default_timeout` |
-| `enabled` | boolean | ❌ | 是否启用该接口，默认true |
-| `weight` | integer | ❌ | 权重（每轮基础调用次数），默认1次 |
-| `retries` | integer | ❌ | 连接类错误重试次数，默认取 `settings.max_retries` |
-| `verify_tls` | boolean | ❌ | 是否校验 TLS 证书，默认取 `settings.verify_tls`（true） |
-
-### 全局运行参数（`settings`）
-
-| 字段 | 默认值 | 说明 |
-|------|--------|------|
-| `default_timeout` | 5 | 接口未单独指定时的超时秒数 |
-| `max_retries` | 3 | 连接错误重试次数（仅连接/超时类异常重试） |
-| `delay_between_requests` | 0.05 | 每个任务之间的间隔秒数 |
-| `delay_between_cycles` | 5 | 每轮结束后的倒计时秒数 |
-| `enable_logging` | true | 保留字段（当前日志始终写入 `smsboom.log`） |
-| `log_level` | INFO | 日志级别：DEBUG/INFO/WARNING/ERROR/CRITICAL |
-| `verify_tls` | true | 全局 TLS 校验证书开关；仅对证书异常的接口单独设 `false` |
-
-### 占位符使用
-
-- **URL中的占位符**: `https://api.example.com/send?phone={phone}`
-- **请求体中的占位符**: `{"mobile": "{phone}"}`
-- **凭据占位符**: 请求头/URL/模板中的 `${SMSBOOM_I01_SIGNATURE}` 会从环境变量或同目录 `.env` 读取
-
-程序会自动将 `{phone}` 替换为实际手机号。接口若在 URL、参数和模板中都没有 `{phone}`，结构校验会判定无效并跳过。
-
-### 禁用接口
-
-如果某个接口失效，只需在配置文件中设置：
-
-```json
-{
-  "name": "失效接口",
-  "enabled": false  // 设置为false即可禁用
-}
-```
-
-### 调整调用频率
-
-通过 `weight` 参数控制每个接口的基础调用次数，实际每轮次数为 `max(1, round(weight × 健康动态权重))`）：
-
-```json
-{
-  "name": "高频接口",
-  "weight": 3  // 基础权重3，A 级时每轮 3×3=9 次
-}
-```
-
-| 健康等级 | 动态权重 | 每轮次数（weight=1 时） |
-|----------|----------|--------------------------|
-| A（成功率≥70%） | 3.0 | 3 次 |
-| B（成功率≥40%） | 1.5 | 2 次 |
-| C（成功率≥15%） | 0.5 | 1 次 |
-| D（成功率<15% 或结构无效） | 0.0 | **0 次（跳过）** |
-
-### 🔐 凭据与环境变量
-
-- 接口配置中**不再保存明文 Cookie/Token/签名**，统一写成 `${SMSBOOM_Ixx_*}` 形式；变量名与所属接口见 `.env.example`（共 47 个）。
-- 程序启动时读取脚本同目录的 `.env`（`KEY=VALUE`，不覆盖已存在的系统环境变量）。
-- 结构校验阶段会检查环境变量是否缺失；缺失的接口标记"缺少环境变量"并跳过，不会发出半截凭据的请求。
-- `.env` 已随仓库提交并填好 47 个真实凭据，克隆后可直接运行；该文件含第三方有效凭据，仅限可信/私有仓库使用，如外泄请到对应平台重置/轮换。
-
-## 📊 运行示例
-
-### 启动界面
-
-```
-+-----------------------------------+
-|     SMSBoom Terminal Lite v2.3    |
-+-----------------------------------+
-      抽象化重构版 - 更安全高效
-
-⚠️  免责声明：本工具仅用于学习交流和安全测试
-请确保使用符合当地法律法规
-任何滥用行为导致的后果由使用者自行承担
-感谢上一个项目的作者：https://github.com/MallocPointer/SMSBoom-Terminal
-```
-
-### 输入阶段
-
-```
-请输入目标手机号 (输入q退出): 13800138000
-即将开始操作，目标: 138****8000
-确认执行？(y/n): y
-```
-
-### 执行过程
-
-```
-==================================================
-📱 目标号码: 138****8000
-🔄 循环次数: 1
-==================================================
-
-[████████████░░░░░░░░░░░░] 40% | 成功: 60 | 失败: 40 | 任务: 100/250
-```
-
-### 完成统计
-
-```
-✓ 本轮完成
-⏱️  耗时: 12.35秒
-📊 成功率: 60.0%
-即将开始下一轮...
-⏳ 等待: 5秒
-```
-
-## ⚠️ 注意事项
-
-### 合法使用
-
-1. **仅用于授权测试** - 仅在获得明确授权的范围内使用
-2. **遵守法律法规** - 确保使用符合当地网络安全法规
-3. **尊重隐私权** - 不得泄露或滥用他人手机号信息
-4. **频率控制** - 避免对单一目标过度请求，防止服务中断
-
-### 技术限制
-
-5. **接口稳定性** - 第三方接口可能随时变更或关闭
-6. **网络依赖** - 需要稳定的网络连接
-7. **资源消耗** - 大量请求可能影响系统性能
-8. **成功率波动** - 受目标接口风控策略影响
-
-### 安全建议
-
-9. **保护个人信息** - 不要在公共场合展示运行截图
-10. **定期清理日志** - `smsboom.log` 文件包含敏感信息
-11. **使用虚拟环境** - 建议使用 Python 虚拟环境隔离依赖
-
-## 🔒 防护建议
-
-### 对于API提供方
-
-如果您是短信接口提供方，建议采取以下防护措施：
-
-- ✅ **图形验证码** - 添加滑块、点选等交互式验证
-- ✅ **频率限制** - 实施IP/手机号维度的请求频率控制
-- ✅ **设备指纹** - 识别并限制异常设备
-- ✅ **行为分析** - 部署风控系统检测异常模式
-- ✅ **Token验证** - 实现动态Token和签名机制
-- ✅ **黑名单机制** - 建立恶意IP和手机号黑名单
-- ✅ **人机验证** - 引入reCAPTCHA等验证方案
-
-### 对于普通用户
-
-- 🔐 **保护手机号** - 谨慎授权第三方应用获取手机号
-- 📱 **定期检查** - 关注短信记录中的异常情况
-- 🚫 **拒绝骚扰** - 收到垃圾短信及时举报
-- 🛡️ **启用拦截** - 使用手机管家等工具拦截骚扰短信
-
-## 🐛 常见问题
-
-### Q1: 为什么某些接口不工作？
-
-**A**: 可能的原因：
-- 第三方接口已更新API地址或参数格式（结构校验失败会被标记并跳过）
-- 接口引用的 `${SMSBOOM_*}` 环境变量未在 `.env` 中配置（日志记录"缺少环境变量"）
-- 接口增加了验证码或其他防护机制，或业务返回失败码（已不再计为成功）
-- 网络连接问题或超时
-- 接口暂时关闭或维护
-
-**解决方案**：查看 `smsboom.log` 中"接口结构校验未通过"的原因；修正模板或补齐 `.env`；确实失效的接口在 `interfaces_complete.json` 中设置 `"enabled": false`
-
-### Q2: 如何添加新的短信接口？
-
-**A**: 编辑 `interfaces_complete.json` 文件，按照现有格式添加新接口配置：
-
-```json
-{
-  "name": "新接口名称",
-  "url": "https://api.example.com/sms?phone={phone}",
-  "method": "POST",
-  "headers": {"Content-Type": "application/json"},
-  "data_template": "{\"mobile\":\"{phone}\"}",
-  "enabled": true,
-  "weight": 1
-}
-```
-
-### Q3: 运行时出现错误怎么办？
-
-**A**: 
-1. 检查网络连接是否正常
-2. 确认已安装所有依赖：`pip install -r requirements.txt`
-3. 查看 `smsboom.log` 日志文件了解详细错误信息
-4. 检查 Python 版本是否为 3.8+
-
-### Q4: 如何调整接口调用频率？
-
-**A**: 修改接口配置中的 `weight` 参数，实际次数还会乘以健康等级动态权重（A=3.0、B=1.5、C=0.5、D=0.0 跳过）：
-- `weight: 1` - 默认基础权重
-- `weight: 3` - 基础权重 3，A 级时每轮 9 次
-- 若接口被判为 D 级或结构无效，无论 `weight` 多大都不会被调度
-
-### Q5: 程序会一直运行吗？
-
-**A**: 是的，程序会持续循环执行。如需停止：
-- 按 `Ctrl+C` 强制中断
-- 或者关闭终端窗口
-
-### Q6: 日志文件在哪里？
-
-**A**: 运行后会在项目根目录自动生成 `smsboom.log` 文件，记录所有请求详情。
-
-### Q7: 如何贡献新的有效接口？
-
-**A**: 
-1. Fork 本项目
-2. 在 `interfaces_complete.json` 中添加新接口配置，凭据写成 `${SMSBOOM_Ixx_*}` 占位并在 `.env.example` 登记变量名
-3. 测试确保接口可用且结构校验通过
-4. 提交 Pull Request
-
-### Q8: 接口全部被跳过 / 提示"没有可用的接口任务"？
-
-**A**: 
-1. 先看启动时的结构校验汇总：`✓ 可用 / ✗ 无效` 数量
-2. 查看脚本同目录 `smsboom.log` 中的"接口结构校验未通过"记录与具体原因（JSON模板无效、缺少 `{phone}`、缺少环境变量等）
-3. 若提示缺少环境变量：确认仓库自带的 `.env` 未被删改、47 个 `SMSBOOM_Ixx_*` 变量值非空；缺失时参考 `.env.example` 补齐
-4. 确认 `interfaces_complete.json` 中 `enabled` 为 `true` 的接口至少有一个通过校验
-
-## 📝 开发路线图
-
-### 已完成 ✅
-
-- [x] 抽象化架构设计
-- [x] 配置文件外置化（JSON格式）
-- [x] 日志系统集成
-- [x] 类型提示和数据类
-- [x] 96 个接口配置（41 个启用且结构有效，55 个已禁用）
-- [x] 实时进度条显示
-- [x] 自动循环执行
-- [x] 接口健康管理（结构校验 + 滑动窗口评级 + 动态权重调度）
-- [x] 凭据环境变量外置（`.env`）
-- [x] 路径与工作目录解耦、业务级成功判定
-
-### 计划中 🚧
-
-- [ ] **异步支持** - 使用 asyncio/aiohttp 提升并发性能
-- [ ] **代理池** - 支持HTTP代理轮换
-- [ ] **结果导出** - 导出为CSV/Excel格式
-- [ ] **Web管理界面** - 可视化配置和管理接口
-- [ ] **接口有效性检测** - 当前仅结构校验，尚未做联网探活
-- [ ] **智能速率控制** - 根据响应动态调整请求频率
-- [ ] **单元测试** - 提高代码覆盖率
-- [ ] **Docker支持** - 容器化部署
-- [ ] **多语言支持** - 国际化界面
-
-## 🤝 贡献指南
-
-欢迎提交 Issue 和 Pull Request！
-
-### 贡献流程
-
-1. **Fork 本项目**
-2. **创建特性分支** - `git checkout -b feature/AmazingFeature`
-3. **提交更改** - `git commit -m 'Add some AmazingFeature'`
-4. **推送到分支** - `git push origin feature/AmazingFeature`
-5. **开启 Pull Request**
-
-### 贡献内容
-
-我们特别欢迎以下类型的贡献：
-
-- 🐛 **Bug修复** - 发现并修复问题
-- ✨ **新功能** - 添加有价值的功能
-- 📝 **文档改进** - 完善使用说明和注释
-- 🔧 **接口更新** - 提供新的有效接口配置
-- 🎨 **代码优化** - 提升性能和可读性
-
-### 代码规范
-
-- 遵循 PEP 8 Python 编码规范
-- 添加必要的类型提示
-- 编写清晰的注释和文档字符串
-- 确保新功能有充分的测试
-
-## 📄 许可证
-
-本项目仅供学习研究使用，请遵守当地法律法规。
-
-## 🙏 致谢
-
-- 感谢所有为网络安全研究做出贡献的开发者
-- 感谢上一个项目的作者：[MallocPointer/SMSBoom-Terminal](https://github.com/MallocPointer/SMSBoom-Terminal)
-- 感谢所有贡献者的支持和反馈
-
-## 📞 联系方式
-
-- **问题反馈**: 请通过 GitHub Issues 提交
-- **项目地址**: https://github.com/MallocPointer/SMSBoom-Terminal
+📖 详细说明：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | [docs/USAGE.md](docs/USAGE.md)
 
 ---
 
-<div align="center">
+## 📖 接口配置
 
-**最后提醒**: 技术无罪，但使用需谨慎  
-请将所学用于正途，共同维护良好的网络环境！🌐
+接口配置位于 `interfaces_complete.json`，当前共 **9 个接口**，其中 **8 个结构有效**、**1 个不参与调度**。完整的字段说明、占位符与结构校验规则见 [docs/CONFIGURATION.md](docs/CONFIGURATION.md)。
 
-Made with ❤️ by Security Researchers
+### 接口清单
 
-</div>
+| 接口 | 方法 | 主机 | 请求体类型 | 结构校验 | 说明 |
+|------|------|------|------------|----------|------|
+| `短信8` | POST | `www.zzsbzswfwzx.cn` | JSON | ✅ | Referer 引用 `${SMSBOOM_I08_REFERER_OPENID}` |
+| `短信9` | POST | `ggxy.guaguaiot.com` | JSON | ✅ | 无凭据 |
+| `request_url9` | GET | `rt.taihulidian.com` | JSON | ❌ | URL 残留 `phone=' + phone + '`，无 `{phone}` 占位，不调度 |
+| `send_icharge_sms` | POST | `icharge.huajiecloud.com` | 表单 | ✅ | 无凭据 |
+| `send_yangfedu_sms` | POST | `sw.yangfedu.com` | JSON | ✅ | 无凭据 |
+| `send_request3` | GET | `www.tanwan.com` | JSON | ✅ | 无凭据 |
+| `send_request4` | GET | `hpm.api.ihuopiao.com` | JSON | ✅ | 无凭据 |
+| `send_request8` | GET | `mhos.jiankang51.cn` | JSON | ✅ | 无凭据 |
+| `send_request10` | GET | `fd.cmdjh.com` | JSON | ✅ | 无凭据 |
+
+### 成功判定规则
+
+一次请求只有在以下条件同时满足时才记为成功：
+
+1. HTTP 状态码为 `200`、`201` 或 `204`；
+2. 响应体能解析为 JSON 时，不含明确的业务失败信号（`success: false`、非 `0/1/200` 的 `code/status/retcode`、`msg` 含"失败/错误/异常/频繁/限制"等失败文案）；
+3. 响应体不是 JSON 时按 HTTP 状态判定。
+
+非 2xx 状态、连接异常（重试耗尽）或业务失败均记为失败。详细规则见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#请求成功判定逻辑)。
+
+---
+
+## ⚙️ 全局配置
+
+`interfaces_complete.json` 的 `settings` 字段控制全局运行参数：
+
+| 字段 | 当前值 | 说明 |
+|------|--------|------|
+| `default_timeout` | 5 | 接口未单独指定时的超时秒数 |
+| `max_retries` | 3 | 仅连接/超时类异常的重试次数 |
+| `delay_between_requests` | 0.05 | 单个任务之间的间隔秒数 |
+| `delay_between_cycles` | 5 | 每轮结束后的倒计时秒数 |
+| `enable_logging` | true | 保留字段（当前代码未读取，日志始终启用） |
+| `log_level` | INFO | 日志级别：DEBUG / INFO / WARNING / ERROR / CRITICAL |
+| `verify_tls` | true | 全局 TLS 证书校验开关 |
+
+**凭据配置**：接口中仅使用 `${SMSBOOM_I08_REFERER_OPENID}` 一个变量，`.env` 与 `.env.example` 均只保留该变量；程序启动时自动加载脚本同目录 `.env`，且不覆盖已存在的系统环境变量。详细说明见 [docs/CONFIGURATION.md](docs/CONFIGURATION.md#凭据与环境变量)。
+
+---
+
+## 🔐 安全机制
+
+- **凭据不写入接口 JSON**：Cookie / Token / 签名以 `${SMSBOOM_*}` 占位，真实值集中在 `.env`；缺失变量的接口在结构校验阶段直接跳过
+- **TLS 证书校验默认开启**：`settings.verify_tls=true`，单接口可显式覆盖；不再全局 `verify=False`
+- **严格输入校验**：手机号必须匹配 `^1[3-9]\d{9}$`；确认与终端展示使用脱敏格式（`138****8000`）
+- **不信任 HTTP 200**：叠加响应体业务码与失败文案判定，避免把业务失败计为成功
+- **路径与工作目录解耦**：配置、缓存、日志、`.env` 全部相对脚本目录解析，避免从其他目录启动时静默回退
+- **配置异常可回退**：配置解析失败时记录错误并回退到默认禁用测试接口，不会以空列表崩溃
+- **日志隔离**：`smsboom.log` 仅写脚本同目录并被 `.gitignore` 忽略，不入版本库
+- **凭据提醒**：`.env` 含真实第三方凭据并随仓库提交，请仅在可信/私有仓库使用；如外泄请到对应平台重置/轮换
+
+---
+
+## 🧠 健康缓存与调度
+
+启动时的结构校验与每轮请求结果共同决定接口的健康等级，等级再决定动态权重与每轮调度次数：
+
+| 健康等级 | 判定条件（最近 20 次窗口成功率） | 动态权重 | 每轮次数（`weight=1`） |
+|----------|----------------------------------|----------|------------------------|
+| A | ≥ 70% | 3.0 | 3 次 |
+| B | ≥ 40% | 1.5 | 2 次 |
+| C | ≥ 15%，或 A/B 级连续失败 3 次后观察 | 0.5 | 1 次 |
+| D | < 15%，或结构校验无效 | 0.0 | **0 次（跳过）** |
+
+- 每轮次数：`max(1, round(weight × dynamic_weight))`，任务顺序每轮 `random.shuffle` 打乱
+- 评级采用最近 20 次结果滑动窗口，连续失败 3 次时 A/B 级降为 C 观察；无窗口数据时退回累计成功率
+- 每轮结束后持久化到 `interface_health_cache.json`（`success_count`、`fail_count`、`grade`、`structurally_valid`、`consecutive_fails`、`dynamic_weight`、`recent_results` 等）
+- 当前缓存含 9 条接口记录；`request_url9` 在下次启动结构校验后会被标记无效并跳过
+
+📖 算法与缓存字段详解：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#健康评级与调度算法)
+
+---
+
+## ❓ 常见问题
+
+### 1. 为什么只有 8 个接口在运行？
+
+`request_url9` 的 URL 中残留 JS 片段 `phone=' + phone + '`，没有 `{phone}` 占位符，结构校验判定无效并按 D 级跳过。其余 8 个接口结构有效且均为 A 级，每轮各调度 3 次，共 24 个任务。若要启用它，需要把 URL 修正为含 `{phone}` 的形式。
+
+### 2. 为什么 `.env` 里只有 1 个变量？
+
+接口精简到 9 条后，只有「短信8」的 Referer 引用了 `${SMSBOOM_I08_REFERER_OPENID}`，其余 8 个接口不需要环境变量。原先为旧接口外置的 47 个变量中，46 个已随接口移除而清理。
+
+### 3. 提示缺少依赖或接口全部被跳过？
+
+先执行 `pip install -r requirements.txt`（建议在虚拟环境中）；若接口被跳过，查看启动时的结构校验汇总与同目录 `smsboom.log` 中的"接口结构校验未通过"原因，并确认 `.env` 中 `SMSBOOM_I08_REFERER_OPENID` 非空。
+
+### 4. 如何添加接口、禁用接口或调整频率？
+
+- 添加：在 `interfaces_complete.json` 的 `interfaces` 中按格式追加；需要凭据时写 `${SMSBOOM_*}` 并在 `.env` 补充变量
+- 禁用：将对应接口的 `enabled` 设为 `false`
+- 调频：修改接口的 `weight`（实际次数再乘以健康动态权重）
+
+更多 FAQ、运行示例、注意事项与防护建议见 [docs/USAGE.md](docs/USAGE.md#常见问题)。
+
+---
+
+## 🤝 贡献指南
+
+1. Fork 本仓库
+2. 创建特性分支：`git checkout -b feature/AmazingFeature`
+3. 提交更改：`git commit -m 'Add some AmazingFeature'`
+4. 推送分支：`git push origin feature/AmazingFeature`
+5. 提交 Pull Request
+
+欢迎提交 Bug 修复、文档改进、新功能与有效接口配置（新增凭据请同步登记到 `.env.example`）。
+
+---
+
+## 📄 许可证
+
+本项目基于 **GNU General Public License v3.0** 发布，详见 [LICENSE](LICENSE)。
+
+本项目仅供学习交流与授权范围内的安全测试使用，请遵守当地法律法规。
+
+---
+
+## 🙏 致谢与上游
+
+本项目是对上游仓库的**二次开发**，上游地址在代码中明确保留：
+
+- **上游仓库**：[MallocPointer/SMSBoom-Terminal](https://github.com/MallocPointer/SMSBoom-Terminal)
+- **代码出处**：`SMSBoom_Refactored.py` 第 732 行免责声明文本 —— `感谢上一个项目的作者：https://github.com/MallocPointer/SMSBoom-Terminal`
+- **二次开发内容**：面向对象重构、配置驱动接口、结构校验与健康调度、业务级成功判定、请求重试与 TLS 校验、凭据环境变量化、路径无关化、接口与文档精简
+
+在此向上游项目的作者 **[MallocPointer](https://github.com/MallocPointer)** 及所有贡献者致以诚挚的敬意与感谢！没有上游项目的探索与开源，就没有本项目的二次开发基础。
+
+- **当前仓库**：<https://github.com/ZapcoMan/SMSBoom-Terminal-Lite>
+
+---
+
+## 📞 联系方式
+
+- **问题反馈**：请通过当前仓库 <https://github.com/ZapcoMan/SMSBoom-Terminal-Lite/issues> 提交 Issue
+- **上游项目**：<https://github.com/MallocPointer/SMSBoom-Terminal>
+
+---
+
+*最后更新时间：2026-12-20*
+
+*最新更新：文档按模板重构，详细架构/配置/使用说明拆分至 `docs/`；接口精简为 9 条（8 条有效），`.env` 精简为 1 个变量*
