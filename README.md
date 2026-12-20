@@ -2,10 +2,10 @@
 
 <div align="center">
 
-<a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.8%2B-blue" alt="Python 3.8+"></a>
+<a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-blue" alt="Python 3.10+"></a>
 <a href="https://pypi.org/project/requests/"><img src="https://img.shields.io/badge/requests-2.34.2-brightgreen" alt="requests 2.34.2"></a>
 <a href="#-接口配置"><img src="https://img.shields.io/badge/Interfaces-9-orange" alt="Interfaces 9"></a>
-<a href="#-健康缓存与调度"><img src="https://img.shields.io/badge/Health%20Check-8%2F9%20valid-green" alt="Health Check 8/9 valid"></a>
+<a href="#-接口配置"><img src="https://img.shields.io/badge/Structure-8%2F9%20valid-green" alt="Structure 8/9 valid"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-yellow" alt="License GPL-3.0"></a>
 
 **基于 Python 的短信验证码轰炸（二次开发版）**
@@ -43,9 +43,9 @@ SMSBoom-Terminal-Lite 是一个单文件、配置驱动的 Python 终端工具�
 
 | 分类 | 技术 |
 |------|------|
-| **运行环境** | Python 3.8+ |
+| **运行环境** | Python 3.10+（`requests 2.34.2`、`urllib3 2.8.1` 要求 `>=3.10`） |
 | **HTTP 请求** | requests 2.34.2、urllib3 2.8.1 |
-| **终端界面** | colorama 0.4.6（彩色输出、进度条、清屏） |
+| **终端界面** | colorama 0.4.6（终端彩色输出；进度条与清屏由脚本自身实现） |
 | **配置** | JSON（接口配置 + 健康缓存）、`.env`（环境变量） |
 | **日志** | 标准库 `logging`，输出到 `smsboom.log` |
 | **许可证** | GNU General Public License v3.0 |
@@ -74,7 +74,7 @@ python SMSBoom_Refactored.py
 
 #### 前置要求
 
-- Python 3.8+
+- Python 3.10+
 - pip（随 Python 安装）
 - 能访问第三方接口的网络环境
 
@@ -109,7 +109,7 @@ pip install -r requirements.txt
 python SMSBoom_Refactored.py
 ```
 
-✅ 启动时先执行接口结构校验（本地静态检查，不发网络请求）
+✅ 确认手机号后、开始请求前会执行接口结构校验（本地静态检查，不发网络请求）
 ✅ 所有数据文件路径基于脚本目录，可在任意工作目录执行
 
 ---
@@ -119,7 +119,7 @@ python SMSBoom_Refactored.py
 1. **启动程序** — 显示 Logo 与免责声明
 2. **输入手机号** — 11 位大陆手机号（`^1[3-9]\d{9}$`），输入 `q` 退出
 3. **确认操作** — 以脱敏形式（如 `138****8000`）二次确认
-4. **结构校验** — 标记结构无效/缺少环境变量的接口并写入健康缓存
+4. **结构校验** — 确认手机号后、开始请求前，以本地静态检查标记结构无效/缺少环境变量的接口并写入健康缓存
 5. **按 Enter 开始** — 每轮按健康权重生成任务并随机打乱顺序
 6. **实时进度** — 显示成功/失败统计；每轮结束后倒计时进入下一轮
 7. **中断** — 按 `Ctrl+C` 退出并保存健康缓存
@@ -155,15 +155,15 @@ SMSBoom-Terminal-Lite/
 
 ## 🧪 验证说明
 
-项目目前**没有自动化单元测试套件**（原 `test_json_interfaces.py` 已移除），采用以下方式验证当前代码与配置：
+项目目前**没有自动化单元测试套件**，采用以下方式验证当前代码与配置：
 
 | 验证项 | 验证方式 | 当前结果 |
 |--------|----------|----------|
 | 语法检查 | `python -m py_compile SMSBoom_Refactored.py` | ✅ 通过 |
-| 接口结构校验 | 启动探活（本地静态检查） | ✅ 8 / 9 通过（`request_url9` 无 `{phone}` 占位） |
-| 首轮调度任务 | `InterfaceManager.get_weighted_tasks()` | ✅ 24 个任务（8 个有效接口 × A 级权重 3） |
-| 健康缓存 | `interface_health_cache.json` | 9 条接口均有记录，最近更新 `2026-12-20 08:21:06` |
-| 业务判定 / 重试 / TLS / 占位符 | 桩响应测试（`requests` 替换为假响应） | ✅ 通过（详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)） |
+| 接口结构校验 | 确认手机号后、开始请求前的结构校验（本地静态检查，不发网络请求） | ✅ 8 / 9 通过（`request_url9` 无 `{phone}` 占位） |
+| 首轮调度任务 | 结构校验后调用 `InterfaceManager.get_weighted_tasks()` | ✅ 24 个任务（8 个有效接口 × A 级权重 3） |
+| 健康缓存 | `interface_health_cache.json` | 9 条接口均有记录（最近写入 `2026-12-20 08:21:06`）；`request_url9` 仍是旧的 A 级有效记录，下次开始前结构校验会将其改为无效并跳过 |
+| 业务判定 / 重试 / TLS / 占位符 | 开发期桩响应测试（`requests` 替换为假响应） | ✅ 已覆盖验证，仓库未保留测试脚本 |
 
 **快速自检：**
 
@@ -182,27 +182,27 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 
 ### 接口清单
 
-| 接口 | 方法 | 主机 | 请求体类型 | 结构校验 | 说明 |
-|------|------|------|------------|----------|------|
+| 接口 | 方法 | 主机 | 请求体 | 结构校验 | 说明 |
+|------|------|------|--------|----------|------|
 | `短信8` | POST | `www.zzsbzswfwzx.cn` | JSON | ✅ | Referer 引用 `${SMSBOOM_I08_REFERER_OPENID}` |
 | `短信9` | POST | `ggxy.guaguaiot.com` | JSON | ✅ | 无凭据 |
-| `request_url9` | GET | `rt.taihulidian.com` | JSON | ❌ | URL 残留 `phone=' + phone + '`，无 `{phone}` 占位，不调度 |
+| `request_url9` | GET | `rt.taihulidian.com` | 空对象 `{}` | ❌ | URL 残留 `phone=' + phone + '`，无 `{phone}` 占位，不调度 |
 | `send_icharge_sms` | POST | `icharge.huajiecloud.com` | 表单 | ✅ | 无凭据 |
-| `send_yangfedu_sms` | POST | `sw.yangfedu.com` | JSON | ✅ | 无凭据 |
-| `send_request3` | GET | `www.tanwan.com` | JSON | ✅ | 无凭据 |
-| `send_request4` | GET | `hpm.api.ihuopiao.com` | JSON | ✅ | 无凭据 |
-| `send_request8` | GET | `mhos.jiankang51.cn` | JSON | ✅ | 无凭据 |
-| `send_request10` | GET | `fd.cmdjh.com` | JSON | ✅ | 无凭据 |
+| `send_yangfedu_sms` | POST | `sw.yangfedu.com` | 无（号码在 URL 路径） | ✅ | 无凭据 |
+| `send_request3` | GET | `www.tanwan.com` | 无（号码在 URL 查询参数） | ✅ | 无凭据 |
+| `send_request4` | GET | `hpm.api.ihuopiao.com` | 无（号码在 URL 查询参数） | ✅ | 无凭据 |
+| `send_request8` | GET | `mhos.jiankang51.cn` | 无（号码在 URL 查询参数） | ✅ | 无凭据 |
+| `send_request10` | GET | `fd.cmdjh.com` | 无（号码在 URL 查询参数） | ✅ | 无凭据 |
 
 ### 成功判定规则
 
-一次请求只有在以下条件同时满足时才记为成功：
+一次请求按以下规则判定：
 
-1. HTTP 状态码为 `200`、`201` 或 `204`；
-2. 响应体能解析为 JSON 时，不含明确的业务失败信号（`success: false`、非 `0/1/200` 的 `code/status/retcode`、`msg` 含"失败/错误/异常/频繁/限制"等失败文案）；
-3. 响应体不是 JSON 时按 HTTP 状态判定。
+1. HTTP 状态码必须为 `200`、`201` 或 `204`，否则直接判失败；
+2. 响应体能解析为 JSON 对象时，做保守业务判定：不含明确的业务失败信号（`success/ok/result/state` 为 `false`、`code/status/errcode/errCode/ret/retcode/resultCode` 为非 `0/1/200` 的整数或数字字符串或 `fail/false/error`、`msg/message/errmsg/errMsg/tip` 含失败类文案）才判成功；
+3. 响应体不是 JSON，或 JSON 不是对象（数组、字符串等）时，按 HTTP 状态判成功。
 
-非 2xx 状态、连接异常（重试耗尽）或业务失败均记为失败。详细规则见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#请求成功判定逻辑)。
+除 `200/201/204` 外的状态码、连接异常（重试耗尽）或业务失败均记为失败。详细规则见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#请求成功判定逻辑)。
 
 ---
 
@@ -239,7 +239,7 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 
 ## 🧠 健康缓存与调度
 
-启动时的结构校验与每轮请求结果共同决定接口的健康等级，等级再决定动态权重与每轮调度次数：
+确认手机号后的开始前结构校验与每轮请求结果共同决定接口的健康等级，等级再决定动态权重与每轮调度次数：
 
 | 健康等级 | 判定条件（最近 20 次窗口成功率） | 动态权重 | 每轮次数（`weight=1`） |
 |----------|----------------------------------|----------|------------------------|
@@ -251,7 +251,7 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 - 每轮次数：`max(1, round(weight × dynamic_weight))`，任务顺序每轮 `random.shuffle` 打乱
 - 评级采用最近 20 次结果滑动窗口，连续失败 3 次时 A/B 级降为 C 观察；无窗口数据时退回累计成功率
 - 每轮结束后持久化到 `interface_health_cache.json`（`success_count`、`fail_count`、`grade`、`structurally_valid`、`consecutive_fails`、`dynamic_weight`、`recent_results` 等）
-- 当前缓存含 9 条接口记录；`request_url9` 在下次启动结构校验后会被标记无效并跳过
+- 当前缓存含 9 条接口记录；其中 `request_url9` 仍是旧的 A 级记录，下次确认手机号后的开始前结构校验会将其标记为无效（D 级）并跳过
 
 📖 算法与缓存字段详解：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#健康评级与调度算法)
 
@@ -268,11 +268,11 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 - 若运行中发现接口大量失败、被跳过或不再返回成功，请理解这是接口侧变化导致的，作者无法保证任何接口长期有效，也不会持续修复或恢复失效接口
 - 欢迎并建议使用者**自行寻找新的可用接口**，然后按本文档「如何添加接口、禁用接口或调整频率」（见下方第 5 条）与 [docs/CONFIGURATION.md](docs/CONFIGURATION.md) 的字段说明，编辑 `interfaces_complete.json` 添加接口
 - 若新接口需要 Cookie / Token / 签名等凭据，在接口配置中用 `${SMSBOOM_*}` 占位，并在 `.env` 中补充对应变量（同时登记到 `.env.example`）
-- 添加后建议先用 `test_json_interfaces.py` 或直接运行主程序验证接口是否真的可用
+- 添加后直接运行主程序，根据接口健康报告与 `smsboom.log` 确认接口是否真正可用（结构校验通过不等于接口有效）
 
 ### 2. 为什么只有 8 个接口在运行？
 
-`request_url9` 的 URL 中残留 JS 片段 `phone=' + phone + '`，没有 `{phone}` 占位符，结构校验判定无效并按 D 级跳过。其余 8 个接口结构有效且均为 A 级，每轮各调度 3 次，共 24 个任务。若要启用它，需要把 URL 修正为含 `{phone}` 的形式。
+`request_url9` 的 URL 中残留 JS 片段 `phone=' + phone + '`，没有 `{phone}` 占位符；开始执行前的结构校验（本地静态检查）会判定其无效并按 D 级跳过。其余 8 个接口结构有效且均为 A 级，每轮各调度 3 次，共 24 个任务。若要启用它，需要把 URL 修正为含 `{phone}` 的形式。
 
 ### 3. 为什么 `.env` 里只有 1 个变量？
 
@@ -280,7 +280,7 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 
 ### 4. 提示缺少依赖或接口全部被跳过？
 
-先执行 `pip install -r requirements.txt`（建议在虚拟环境中）；若接口被跳过，查看启动时的结构校验汇总与同目录 `smsboom.log` 中的"接口结构校验未通过"原因，并确认 `.env` 中 `SMSBOOM_I08_REFERER_OPENID` 非空。
+先执行 `pip install -r requirements.txt`（建议在虚拟环境中）；若接口被跳过，查看开始前结构校验的汇总与同目录 `smsboom.log` 中的"接口结构校验未通过"原因，并确认 `.env` 中 `SMSBOOM_I08_REFERER_OPENID` 非空。
 
 ### 5. 如何添加接口、禁用接口或调整频率？
 
@@ -292,9 +292,11 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 
 **因为原接口绝大部分已经失效。** 上游及旧版配置中的几十个接口，经过实际请求验证，许多已出现：目标接口下线或改版、鉴权/签名/参数格式变更、需要新的动态 token、返回业务失败或直接超时拒绝等情况，继续保留只会产生大量失败请求、拉低健康评级并干扰调度。
 
-因此当前项目只保留实测**仍能有效请求的少数接口**
+因此当前项目只保留实测**仍能有效请求的少数接口**：
 
-失效接口不再从旧配置或 Git 历史中恢复；若某个接口后续恢复可用，可按第 5 条的方式重新添加。
+- `interfaces_complete.json` 与 `interface_health_cache.json` 同步精简为当前 9 条接口（其中 `request_url9` 结构无效，实际调度其余 8 条）
+- `.env` / `.env.example` 随之只保留「短信8」实际需要的 1 个变量 `SMSBOOM_I08_REFERER_OPENID`
+- 其余数十个失效接口不再从旧配置或 Git 历史中恢复；若某个接口后续恢复可用，可按第 5 条的方式重新添加，或自行寻找新接口加入
 
 更多 FAQ、运行示例、注意事项与防护建议见 [docs/USAGE.md](docs/USAGE.md#常见问题)。
 
@@ -343,4 +345,4 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 
 *最后更新时间：2026-12-20*
 
-*最新更新：文档按模板重构，详细架构/配置/使用说明拆分至 `docs/`；接口精简为 9 条（8 条有效），`.env` 精简为 1 个变量*
+*最新更新：核对全部文档与代码/配置现状（Python 3.10+、结构校验非联网探活、移除已不存在的测试脚本引用）；接口精简为 9 条（8 条结构有效），`.env` 精简为 1 个变量*
