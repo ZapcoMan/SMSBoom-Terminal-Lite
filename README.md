@@ -8,7 +8,7 @@
 <a href="#-健康缓存与调度"><img src="https://img.shields.io/badge/Health%20Check-8%2F9%20valid-green" alt="Health Check 8/9 valid"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-yellow" alt="License GPL-3.0"></a>
 
-**基于 Python 的配置驱动终端短信接口测试工具（二次开发版）**
+**基于 Python 的短信验证码轰炸（二次开发版）**
 
 [快速开始](#-快速开始) • [接口配置](#-接口配置) • [健康缓存与调度](#-健康缓存与调度) • [常见问题](#-常见问题)
 </div>
