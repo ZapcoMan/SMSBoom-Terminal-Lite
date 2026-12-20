@@ -32,6 +32,28 @@ ENV_FILE = BASE_DIR / '.env'
 
 ENV_PATTERN = re.compile(r'\$\{([A-Za-z_][A-Za-z0-9_]*)\}')
 RECENT_WINDOW = 20  # 健康评级只看最近 N 次结果
+LOG_FILE_ERROR: Optional[str] = None
+
+
+def configure_logging():
+    """配置日志：优先写文件；日志文件不可写时回退到 stderr 并给出提示"""
+    global LOG_FILE_ERROR
+    try:
+        handler: logging.Handler = logging.FileHandler(LOG_FILE, encoding='utf-8')
+    except OSError as e:
+        LOG_FILE_ERROR = f"{type(e).__name__}: {e}"
+        handler = logging.StreamHandler(sys.stderr)
+    logging.basicConfig(
+        level=logging.INFO,
+        format='%(asctime)s - %(levelname)s - %(message)s',
+        handlers=[handler]
+    )
+
+
+configure_logging()
+logger = logging.getLogger(__name__)
+if LOG_FILE_ERROR:
+    logger.warning(f"无法写入日志文件 {LOG_FILE}（{LOG_FILE_ERROR}），日志已回退到标准错误输出")
 
 
 def load_env_file(path: Path = ENV_FILE):
@@ -48,8 +70,8 @@ def load_env_file(path: Path = ENV_FILE):
             value = value.strip().strip('"').strip("'")
             if key and key not in os.environ:
                 os.environ[key] = value
-    except OSError as e:
-        logging.getLogger(__name__).warning(f"加载 .env 失败: {e}")
+    except (OSError, UnicodeError) as e:
+        logger.warning(f"加载 .env 失败[{type(e).__name__}]: {e}；将在缺少环境变量的情况下继续")
 
 
 def expand_env(value: str, missing: Optional[Set[str]] = None) -> str:
@@ -68,16 +90,6 @@ def expand_env(value: str, missing: Optional[Set[str]] = None) -> str:
 
 load_env_file()
 
-# 配置日志 - 只写入文件,不输出到控制台(避免干扰进度条)
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler(LOG_FILE, encoding='utf-8')
-    ]
-)
-logger = logging.getLogger(__name__)
-
 
 class RequestMethod(Enum):
     """HTTP请求方法枚举"""
@@ -92,6 +104,53 @@ class ContentType(Enum):
     JSON = "application/json"
     FORM = "application/x-www-form-urlencoded"
     TEXT = "text/plain"
+
+
+_PHONE_TEXT_PATTERN = re.compile(r'(?<!\d)(1[3-9]\d)\d{4}(\d{4})(?!\d)')
+_SENSITIVE_PARAM_PATTERN = re.compile(
+    r'(?i)(token|openid|key|secret|password|sessionid|authorization)=([^&\s"\']+)'
+)
+
+
+def mask_sensitive_text(text: str, limit: int = 200) -> str:
+    """日志脱敏：掩码手机号与常见凭据参数，并限制长度"""
+    masked = _PHONE_TEXT_PATTERN.sub(r'\1****\2', text)
+    masked = _SENSITIVE_PARAM_PATTERN.sub(r'\1=***', masked)
+    return masked[:limit] + ('...' if len(masked) > limit else '')
+
+
+def classify_request_exception(exc: requests.RequestException) -> Tuple[str, bool, str]:
+    """将 requests 异常分类为 (类别, 是否值得重试, 处理建议)"""
+    if isinstance(exc, requests.exceptions.SSLError):
+        return ("TLS/SSL 错误", False,
+                "检查系统时间、代理或目标站点证书；确认站点可信后再考虑将接口 verify_tls 设为 false")
+    if isinstance(exc, requests.exceptions.ProxyError):
+        return ("代理连接失败", False, "检查系统或环境变量中的代理配置（HTTP_PROXY/HTTPS_PROXY）")
+    if isinstance(exc, requests.exceptions.ConnectTimeout):
+        return ("连接超时", True, "检查网络与目标站点连通性，或适当增大接口 timeout")
+    if isinstance(exc, requests.exceptions.ReadTimeout):
+        return ("读取超时", True, "目标响应较慢，可适当增大接口 timeout 后重试")
+    if isinstance(exc, requests.exceptions.Timeout):
+        return ("请求超时", True, "检查网络稳定性，或适当增大接口 timeout")
+    if isinstance(exc, requests.exceptions.TooManyRedirects):
+        return ("重定向过多", False, "检查接口 URL 是否失效或被重定向到验证页面")
+    if isinstance(exc, (requests.exceptions.InvalidURL, requests.exceptions.MissingSchema,
+                        requests.exceptions.InvalidSchema, requests.exceptions.URLRequired)):
+        return ("URL 配置错误", False, "检查接口 url 是否以 http:// 或 https:// 开头且格式正确")
+    if isinstance(exc, requests.exceptions.ConnectionError):
+        raw = str(exc).lower()
+        if any(marker in raw for marker in (
+                'nameresolutionerror', 'failed to resolve', 'getaddrinfo',
+                'name or service not known', 'nodename nor servname')):
+            return ("域名解析失败", False, "检查接口域名拼写、DNS 设置或网络连接")
+        if any(marker in raw for marker in ('certificate', 'ssl')):
+            return ("TLS/SSL 错误", False, "检查系统时间、代理或站点证书配置")
+        if 'refused' in raw:
+            return ("连接被拒绝", True, "确认目标接口服务可用，或稍后重试")
+        if any(marker in raw for marker in ('reset', 'aborted', 'broken pipe', 'remote end closed')):
+            return ("连接被重置", True, "目标服务主动断开连接，可能是风控或临时故障，可稍后重试")
+        return ("连接失败", True, "检查网络、代理或目标服务是否可用")
+    return ("请求异常", False, f"查看日志中的异常类型 {type(exc).__name__} 并检查接口配置")
 
 
 @dataclass
@@ -185,7 +244,10 @@ class SMSInterface:
                     try:
                         request_config['json'] = json.loads(data_str)
                     except json.JSONDecodeError as e:
-                        logger.debug(f"{self.name} JSON解析失败: {e}")
+                        logger.warning(
+                            f"{self.name} 数据模板解析失败[模板错误]（不重试）: "
+                            f"{mask_sensitive_text(str(e))}；将按原始文本发送，请检查 data_template / content_type"
+                        )
                         request_config['data'] = data_str
             else:
                 request_config['data'] = data_str
@@ -193,63 +255,104 @@ class SMSInterface:
         return request_config
 
     def send(self, phone: str) -> bool:
-        """发送短信请求（仅连接类错误按 retries 重试）"""
-        last_error: Optional[Exception] = None
-        for attempt in range(self.retries + 1):
+        """发送短信请求；超时/连接类异常按 retries 重试，其余异常分类记录"""
+        attempts = self.retries + 1
+        for attempt in range(attempts):
             try:
                 config = self.build_request(phone)
-                method_func = getattr(requests, self.method.value.lower())
-                response = method_func(**config)
-                success = self._evaluate_response(response)
-                logger.debug(f"{self.name}: HTTP {response.status_code} -> {'成功' if success else '失败'}")
-                return success
-            except requests.RequestException as e:
-                last_error = e
-                if attempt < self.retries:
-                    time.sleep(min(0.5 * (attempt + 1), 2.0))
+            except (KeyError, TypeError, ValueError, AttributeError) as e:
+                detail = mask_sensitive_text(f"{type(e).__name__}: {e}")
+                logger.error(
+                    f"{self.name} 请求构建失败[配置错误]（不重试）: {detail}；"
+                    "请检查该接口的 url/headers/params/data_template/content_type 配置"
+                )
+                return False
 
-        logger.error(f"{self.name} 请求失败: {last_error}")
+            method_func = getattr(requests, self.method.value.lower(), None)
+            if method_func is None:
+                logger.error(f"{self.name} 请求失败[方法配置错误]: 不支持的 HTTP 方法 {self.method.value}")
+                return False
+
+            try:
+                response = method_func(**config)
+            except requests.RequestException as e:
+                category, retryable, hint = classify_request_exception(e)
+                detail = mask_sensitive_text(f"{type(e).__name__}: {e}")
+                if retryable and attempt < self.retries:
+                    wait = min(0.5 * (attempt + 1), 2.0)
+                    logger.warning(
+                        f"{self.name} 请求异常[{category}]（第 {attempt + 1}/{attempts} 次尝试）: "
+                        f"{detail}；{wait:.1f}s 后重试；建议: {hint}"
+                    )
+                    time.sleep(wait)
+                    continue
+                retry_note = '' if retryable else '，不重试'
+                logger.error(
+                    f"{self.name} 请求失败[{category}]（已尝试 {attempt + 1}/{attempts} 次{retry_note}）: "
+                    f"{detail}；建议: {hint}"
+                )
+                return False
+            except Exception as e:
+                detail = mask_sensitive_text(f"{type(e).__name__}: {e}")
+                logger.error(f"{self.name} 请求失败[未预期异常]（不重试）: {detail}")
+                return False
+
+            success, reason = self._evaluate_response_detail(response)
+            if success:
+                logger.debug(f"{self.name}: HTTP {response.status_code} -> 成功")
+                return True
+            logger.warning(
+                f"{self.name} 请求失败[响应异常]（不重试）: HTTP {response.status_code}，{reason}"
+            )
+            return False
+
         return False
+
+    @classmethod
+    def _evaluate_response_detail(cls, response) -> Tuple[bool, str]:
+        """返回 (是否成功, 原因说明)；不输出响应正文，避免泄露信息"""
+        status = response.status_code
+        if status not in (200, 201, 204):
+            return False, f"HTTP 状态码 {status} 不在允许范围 200/201/204"
+        try:
+            body = response.json()
+        except ValueError:
+            return True, "非 JSON 响应，按 HTTP 状态判成功"
+        return cls._evaluate_business_detail(body)
 
     @classmethod
     def _evaluate_response(cls, response) -> bool:
         """HTTP 状态 + 响应体业务码综合判定是否成功"""
-        if response.status_code not in (200, 201, 204):
-            return False
-        try:
-            body = response.json()
-        except ValueError:
-            return True
-        return cls._is_business_success(body)
+        return cls._evaluate_response_detail(response)[0]
 
     @staticmethod
-    def _is_business_success(body) -> bool:
-        """保守的业务成功判定：仅在响应体给出明确失败信号时判为失败"""
+    def _evaluate_business_detail(body) -> Tuple[bool, str]:
+        """保守的业务成功判定，返回 (是否成功, 失败原因)"""
         if not isinstance(body, dict):
-            return True
+            return True, "非对象 JSON，按 HTTP 状态判成功"
         for key in ('success', 'ok', 'result', 'state'):
             value = body.get(key)
             if isinstance(value, bool) and value is False:
-                return False
+                return False, f"业务字段 {key}=false"
         for key in ('code', 'status', 'errcode', 'errCode', 'ret', 'retcode', 'resultCode'):
             if key not in body:
                 continue
             value = body[key]
             if isinstance(value, bool):
                 if value is False:
-                    return False
+                    return False, f"业务字段 {key}=false"
             elif isinstance(value, int):
                 if value not in (0, 1, 200):
-                    return False
+                    return False, f"业务字段 {key}={value} 不在 0/1/200 内"
             elif isinstance(value, str):
                 text = value.strip().lower()
                 if text in ('', '0', '1', '200', 'ok', 'success', 'true'):
                     continue
                 if re.fullmatch(r'-?\d+', text):
                     if int(text) not in (0, 1, 200):
-                        return False
+                        return False, f"业务字段 {key}={text} 不在 0/1/200 内"
                 elif text in ('fail', 'false', 'error'):
-                    return False
+                    return False, f"业务字段 {key}={text}"
         for key in ('msg', 'message', 'errmsg', 'errMsg', 'tip'):
             msg = body.get(key)
             if not isinstance(msg, str):
@@ -258,8 +361,13 @@ class SMSInterface:
             failed = any(word in msg for word in ('失败', '错误', '异常', '频繁', '限制', '非法', '无效')) or \
                 any(word in lowered for word in ('fail', 'error', 'invalid', 'limit', 'frequent', 'denied'))
             if failed and '成功' not in msg and 'success' not in lowered:
-                return False
-        return True
+                return False, f"业务提示字段 {key} 含失败文案"
+        return True, "业务判定通过"
+
+    @staticmethod
+    def _is_business_success(body) -> bool:
+        """保守的业务成功判定：仅在响应体给出明确失败信号时判为失败"""
+        return SMSInterface._evaluate_business_detail(body)[0]
 
 
 class InterfaceGrade(Enum):
@@ -326,33 +434,68 @@ class InterfaceHealthManager:
     # ---------- 持久化 ----------
 
     def _load_cache(self):
-        """从缓存文件加载健康数据"""
+        """从缓存文件加载健康数据；异常分类记录并尽量保留有效条目"""
         cache_path = Path(HEALTH_CACHE_FILE)
         if not cache_path.exists():
             logger.info("未找到健康缓存，将使用初始状态")
             return
         try:
-            with open(cache_path, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-            for name, info in data.get('interfaces', {}).items():
+            raw_text = cache_path.read_text(encoding='utf-8')
+        except UnicodeDecodeError as e:
+            logger.warning(f"健康缓存编码错误[编码错误]: {e}，将忽略旧缓存并重新建立")
+            self.health_data = {}
+            return
+        except OSError as e:
+            logger.warning(
+                f"读取健康缓存失败[{type(e).__name__}]: {mask_sensitive_text(str(e))}，将重新建立"
+            )
+            self.health_data = {}
+            return
+
+        try:
+            data = json.loads(raw_text)
+        except json.JSONDecodeError as e:
+            logger.warning(
+                f"健康缓存 JSON 格式错误[格式错误]（第 {e.lineno} 行第 {e.colno} 列）: "
+                f"{e.msg}，将忽略旧缓存并重新建立"
+            )
+            self.health_data = {}
+            return
+
+        interfaces = data.get('interfaces') if isinstance(data, dict) else None
+        if not isinstance(interfaces, dict):
+            logger.warning("健康缓存结构无效[字段错误]: 缺少 interfaces 对象，将忽略旧缓存并重新建立")
+            self.health_data = {}
+            return
+
+        skipped = 0
+        for name, info in interfaces.items():
+            if not isinstance(info, dict):
+                logger.warning(f"健康缓存条目「{name}」数据无效[字段错误]: 不是对象，已跳过")
+                skipped += 1
+                continue
+            try:
                 status = HealthStatus(
                     name=name,
                     success_count=int(info.get('success_count', 0)),
                     fail_count=int(info.get('fail_count', 0)),
-                    structurally_valid=info.get('structurally_valid', True),
-                    last_success=info.get('last_success', False),
+                    structurally_valid=bool(info.get('structurally_valid', True)),
+                    last_success=bool(info.get('last_success', False)),
                     consecutive_fails=int(info.get('consecutive_fails', 0)),
                     recent_results=[bool(x) for x in info.get('recent_results', [])][-RECENT_WINDOW:],
                 )
-                self._recalculate_grade(status)
-                self.health_data[name] = status
-            logger.info(f"从缓存加载了 {len(self.health_data)} 个接口的健康数据")
-        except (json.JSONDecodeError, IOError, TypeError, ValueError) as e:
-            logger.warning(f"加载健康缓存失败: {e}")
-            self.health_data = {}
+            except (TypeError, ValueError) as e:
+                logger.warning(f"健康缓存条目「{name}」数据无效[字段错误]: {e}，已跳过")
+                skipped += 1
+                continue
+            # 缓存文件只作为参考，启动校验会重新计算 structurally_valid 与等级
+            self._recalculate_grade(status)
+            self.health_data[name] = status
+        suffix = f"，跳过 {skipped} 条无效记录" if skipped else ""
+        logger.info(f"从缓存加载了 {len(self.health_data)} 个接口的健康数据{suffix}")
 
     def save_cache(self):
-        """保存健康数据到缓存文件"""
+        """原子写入健康数据到缓存文件，并分类记录失败原因"""
         data = {
             'last_updated': time.strftime('%Y-%m-%d %H:%M:%S'),
             'total_interfaces': len(self.health_data),
@@ -370,12 +513,24 @@ class InterfaceHealthManager:
                 'dynamic_weight': round(status.dynamic_weight, 2),
                 'recent_results': status.recent_results,
             }
+        tmp_path = HEALTH_CACHE_FILE.parent / (HEALTH_CACHE_FILE.name + '.tmp')
         try:
-            with open(HEALTH_CACHE_FILE, 'w', encoding='utf-8') as f:
+            with open(tmp_path, 'w', encoding='utf-8') as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
+            os.replace(tmp_path, HEALTH_CACHE_FILE)
             logger.info(f"健康数据已保存到 {HEALTH_CACHE_FILE}")
-        except IOError as e:
-            logger.error(f"保存健康缓存失败: {e}")
+        except PermissionError as e:
+            logger.error(f"保存健康缓存失败[权限不足]: {tmp_path} - {e}")
+        except OSError as e:
+            logger.error(f"保存健康缓存失败[文件写入错误]: {tmp_path} - {type(e).__name__}: {e}")
+        except (TypeError, ValueError) as e:
+            logger.error(f"保存健康缓存失败[序列化错误]: {type(e).__name__}: {e}")
+        finally:
+            try:
+                if tmp_path.exists():
+                    tmp_path.unlink()
+            except OSError:
+                pass
 
     # ---------- 评级 ----------
 
@@ -482,11 +637,15 @@ class InterfaceHealthManager:
 
         passed, failed = 0, 0
         for iface in enabled:
-            valid, msg = self._check_interface_structure(iface)
+            try:
+                valid, msg = self._check_interface_structure(iface)
+            except (AttributeError, TypeError, ValueError, KeyError) as e:
+                valid = False
+                msg = f"结构校验异常: {type(e).__name__}: {mask_sensitive_text(str(e))}"
             status = self._get_or_create(iface.name)
             status.structurally_valid = valid
             if not valid:
-                logger.info(f"接口结构校验未通过: {iface.name} - {msg}")
+                logger.warning(f"接口结构校验未通过[{iface.name}]: {msg}")
             self._recalculate_grade(status)
             if valid:
                 passed += 1
@@ -570,23 +729,40 @@ class InterfaceManager:
         self.interfaces: List[SMSInterface] = []
         self.settings: Dict = {}
         self.health_manager = health_manager
+        self.load_error: Optional[str] = None
         self._load_interfaces()
 
     def _load_interfaces(self):
-        """加载所有接口配置 - 完全从外部文件加载"""
+        """加载外部接口配置；按异常类别记录原因，失败时回退到默认禁用测试接口"""
         config_path = Path(CONFIG_FILE)
-        if config_path.exists():
-            try:
-                self.load_from_config(CONFIG_FILE)
-            except (OSError, ValueError, TypeError, KeyError) as e:
-                logger.error(f"加载 {config_path.name} 失败: {e}")
-                self.interfaces.clear()
-            if self.interfaces:
-                logger.info(f"✅ 从 {config_path.name} 加载了 {len(self.interfaces)} 个接口")
-                return
-            logger.warning("⚠️  配置文件未产生任何接口，回退到默认测试接口")
+        self.load_error = None
+        if not config_path.exists():
+            self.load_error = f"未找到配置文件 {config_path}"
+            logger.warning(f"{self.load_error}，使用默认禁用测试接口")
+            self._load_default_interfaces()
+            return
+        try:
+            self.load_from_config(CONFIG_FILE)
+        except json.JSONDecodeError as e:
+            self.interfaces.clear()
+            self.load_error = f"JSON 格式错误（第 {e.lineno} 行第 {e.colno} 列）: {e.msg}"
+            logger.error(f"加载 {config_path.name} 失败[JSON 格式错误]: {self.load_error}")
+        except UnicodeDecodeError as e:
+            self.interfaces.clear()
+            self.load_error = f"文件编码错误（需 UTF-8）: {e}"
+            logger.error(f"加载 {config_path.name} 失败[编码错误]: {self.load_error}")
+        except OSError as e:
+            self.interfaces.clear()
+            self.load_error = f"文件读取失败（{type(e).__name__}）: {e}"
+            logger.error(f"加载 {config_path.name} 失败[文件读取错误]: {self.load_error}")
+        except (KeyError, TypeError, ValueError) as e:
+            self.interfaces.clear()
+            self.load_error = str(e)
+            logger.error(f"加载 {config_path.name} 失败[字段校验错误]: {self.load_error}")
         else:
-            logger.warning(f"⚠️  未找到配置文件 {config_path}，使用默认测试接口")
+            logger.info(f"✅ 从 {config_path.name} 加载了 {len(self.interfaces)} 个接口")
+            return
+        logger.warning("接口配置加载失败，已回退到默认禁用测试接口")
         self._load_default_interfaces()
 
     def _load_default_interfaces(self):
@@ -626,39 +802,117 @@ class InterfaceManager:
                 break
 
     def load_from_config(self, config_file: str):
-        """从配置文件加载接口与运行参数（解析失败会抛出异常，由调用方决定是否回退）"""
+        """从配置文件加载接口与运行参数；校验失败时抛出带具体位置/字段的 ValueError/JSONDecodeError/OSError"""
         with open(config_file, 'r', encoding='utf-8') as f:
             config = json.load(f)
-        if not isinstance(config, dict) or not isinstance(config.get('interfaces'), list):
-            raise ValueError("配置文件缺少 interfaces 列表")
+        if not isinstance(config, dict):
+            raise ValueError("配置根节点必须是 JSON 对象")
+        if 'interfaces' not in config:
+            raise ValueError("缺少 interfaces 列表")
+        if not isinstance(config['interfaces'], list):
+            raise ValueError("interfaces 必须是数组")
 
-        settings = config.get('settings') or {}
+        settings_raw = config.get('settings')
+        settings = {} if settings_raw is None else settings_raw
         if not isinstance(settings, dict):
             raise ValueError("settings 必须是对象")
-        default_timeout = int(settings.get('default_timeout', 5))
-        default_retries = max(0, int(settings.get('max_retries', 0)))
-        default_verify_tls = bool(settings.get('verify_tls', True))
+
+        raw_timeout = settings.get('default_timeout', 5)
+        if isinstance(raw_timeout, bool) or not isinstance(raw_timeout, int) or raw_timeout <= 0:
+            raise ValueError(f"settings.default_timeout 必须是正整数: {raw_timeout!r}")
+        raw_retries = settings.get('max_retries', 0)
+        if isinstance(raw_retries, bool) or not isinstance(raw_retries, int) or raw_retries < 0:
+            raise ValueError(f"settings.max_retries 必须是 >=0 的整数: {raw_retries!r}")
+        default_timeout = raw_timeout
+        default_retries = raw_retries
+        raw_verify_tls = settings.get('verify_tls', True)
+        if not isinstance(raw_verify_tls, bool):
+            raise ValueError(f"settings.verify_tls 必须是 true/false: {raw_verify_tls!r}")
+        default_verify_tls = raw_verify_tls
 
         loaded: List[SMSInterface] = []
+        seen_names: Set[str] = set()
         for idx, iface_config in enumerate(config['interfaces'], start=1):
+            if not isinstance(iface_config, dict):
+                raise ValueError(f"第 {idx} 个接口配置必须是对象")
+            name = iface_config.get('name')
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError(f"第 {idx} 个接口缺少有效的 name（需为非空字符串）")
+            name = name.strip()
+            if name in seen_names:
+                raise ValueError(f"第 {idx} 个接口 name 重复: {name}")
+            seen_names.add(name)
+
+            url = iface_config.get('url')
+            if not isinstance(url, str) or not url.strip():
+                raise ValueError(f"接口「{name}」缺少有效的 url（需为非空字符串）")
+
+            headers = iface_config.get('headers')
+            if headers is None:
+                headers = {}
+            if not isinstance(headers, dict):
+                raise ValueError(f"接口「{name}」的 headers 必须是对象")
+            params = iface_config.get('params')
+            if params is None:
+                params = {}
+            if not isinstance(params, dict):
+                raise ValueError(f"接口「{name}」的 params 必须是对象")
+
+            raw_method = iface_config.get('method', 'POST')
             try:
-                interface = SMSInterface(
-                    name=iface_config['name'],
-                    url=iface_config['url'],
-                    method=RequestMethod(iface_config.get('method', 'POST')),
-                    headers=iface_config.get('headers') or {},
-                    params=iface_config.get('params') or {},
-                    data_template=iface_config.get('data_template'),
-                    content_type=ContentType(iface_config.get('content_type', 'application/json')),
-                    timeout=int(iface_config.get('timeout', default_timeout)),
-                    enabled=bool(iface_config.get('enabled', True)),
-                    weight=int(iface_config.get('weight', 1)),
-                    retries=max(0, int(iface_config.get('retries', default_retries))),
-                    verify_tls=bool(iface_config.get('verify_tls', default_verify_tls)),
-                )
-            except (KeyError, ValueError, TypeError) as e:
-                raise ValueError(f"第 {idx} 个接口配置无效: {e}") from e
-            loaded.append(interface)
+                method = RequestMethod(str(raw_method).upper())
+            except ValueError as e:
+                raise ValueError(
+                    f"接口「{name}」的 method 无效: {raw_method!r}（支持 GET/POST/PUT/DELETE）"
+                ) from e
+
+            raw_content_type = iface_config.get('content_type', 'application/json')
+            try:
+                content_type = ContentType(raw_content_type)
+            except ValueError as e:
+                raise ValueError(
+                    f"接口「{name}」的 content_type 无效: {raw_content_type!r}"
+                    "（支持 application/json、application/x-www-form-urlencoded、text/plain）"
+                ) from e
+
+            data_template = iface_config.get('data_template')
+            if data_template is not None and not isinstance(data_template, str):
+                raise ValueError(f"接口「{name}」的 data_template 必须是字符串或 null")
+
+            raw_iface_timeout = iface_config.get('timeout', default_timeout)
+            if isinstance(raw_iface_timeout, bool) or not isinstance(raw_iface_timeout, int) or raw_iface_timeout <= 0:
+                raise ValueError(f"接口「{name}」的 timeout 必须是正整数: {raw_iface_timeout!r}")
+
+            raw_enabled = iface_config.get('enabled', True)
+            if not isinstance(raw_enabled, bool):
+                raise ValueError(f"接口「{name}」的 enabled 必须是 true/false: {raw_enabled!r}")
+
+            raw_weight = iface_config.get('weight', 1)
+            if isinstance(raw_weight, bool) or not isinstance(raw_weight, int) or raw_weight < 1:
+                raise ValueError(f"接口「{name}」的 weight 必须是 >=1 的整数: {raw_weight!r}")
+
+            raw_iface_retries = iface_config.get('retries', default_retries)
+            if isinstance(raw_iface_retries, bool) or not isinstance(raw_iface_retries, int) or raw_iface_retries < 0:
+                raise ValueError(f"接口「{name}」的 retries 必须是 >=0 的整数: {raw_iface_retries!r}")
+
+            raw_iface_verify = iface_config.get('verify_tls', default_verify_tls)
+            if not isinstance(raw_iface_verify, bool):
+                raise ValueError(f"接口「{name}」的 verify_tls 必须是 true/false: {raw_iface_verify!r}")
+
+            loaded.append(SMSInterface(
+                name=name,
+                url=url.strip(),
+                method=method,
+                headers=headers,
+                params=params,
+                data_template=data_template,
+                content_type=content_type,
+                timeout=raw_iface_timeout,
+                enabled=raw_enabled,
+                weight=raw_weight,
+                retries=raw_iface_retries,
+                verify_tls=raw_iface_verify,
+            ))
 
         if not loaded:
             raise ValueError("interfaces 列表为空")
@@ -778,12 +1032,18 @@ class SMSBoomEngine:
         self._apply_log_level()
 
     def _apply_log_level(self):
-        """应用配置中的日志级别"""
-        level = str(self.settings.get('log_level', 'INFO')).upper()
+        """应用配置中的日志级别；无效值记录警告并保持默认 INFO"""
+        raw_level = self.settings.get('log_level', 'INFO')
+        level = str(raw_level).upper()
         if level in {'DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'}:
             logger.setLevel(level)
             for handler in logger.handlers:
                 handler.setLevel(level)
+        else:
+            logger.warning(
+                f"settings.log_level 无效[{raw_level!r}]，保持默认 INFO"
+                "（可选 DEBUG/INFO/WARNING/ERROR/CRITICAL）"
+            )
 
     def start(self):
         """启动程序"""
@@ -791,6 +1051,11 @@ class SMSBoomEngine:
             self.ui.clear_screen()
             self.ui.print_logo()
             self.ui.show_disclaimer()
+            if self.interface_manager.load_error:
+                print(f"{Fore.YELLOW}⚠️  接口配置加载警告: {self.interface_manager.load_error}{Style.RESET_ALL}")
+                print(f"{Fore.YELLOW}   已回退到默认禁用测试接口，当前无法发送请求；请检查 interfaces_complete.json 与 smsboom.log{Style.RESET_ALL}")
+            if LOG_FILE_ERROR:
+                print(f"{Fore.YELLOW}⚠️  日志文件不可写，日志已改输出到终端: {LOG_FILE_ERROR}{Style.RESET_ALL}")
 
             # 获取手机号
             phone = self.ui.get_phone_input()
@@ -809,15 +1074,29 @@ class SMSBoomEngine:
         except KeyboardInterrupt:
             self.health_manager.save_cache()
             print(f"\n\n{Fore.RED}⚠️  程序被用户中断（健康数据已保存）{Style.RESET_ALL}")
+        except EOFError:
+            logger.warning("输入流已结束（EOF），程序退出")
+            print(f"\n{Fore.YELLOW}⚠️  未检测到输入（输入流已结束），程序退出{Style.RESET_ALL}")
+        except OSError as e:
+            logger.exception(f"程序系统错误[{type(e).__name__}]: {e}")
+            print(f"{Fore.RED}✗ 系统错误[{type(e).__name__}]: {e}（详情见 smsboom.log）{Style.RESET_ALL}")
         except Exception as e:
-            logger.error(f"程序异常: {e}")
-            print(f"{Fore.RED}✗ 程序错误: {str(e)}{Style.RESET_ALL}")
+            logger.exception(f"程序异常[{type(e).__name__}]: {e}")
+            print(f"{Fore.RED}✗ 程序错误[{type(e).__name__}]: {e}\n详情见 smsboom.log{Style.RESET_ALL}")
 
     def _execute_campaign(self, phone: str):
         """执行短信发送活动"""
         cycle_count = 1
-        request_delay = max(0.0, float(self.settings.get('delay_between_requests', 0.05)))
-        cycle_delay = max(0, int(self.settings.get('delay_between_cycles', 5)))
+        try:
+            request_delay = max(0.0, float(self.settings.get('delay_between_requests', 0.05)))
+        except (TypeError, ValueError):
+            request_delay = 0.05
+            logger.warning("settings.delay_between_requests 无效（需为数字），已回退默认 0.05 秒")
+        try:
+            cycle_delay = max(0, int(self.settings.get('delay_between_cycles', 5)))
+        except (TypeError, ValueError):
+            cycle_delay = 5
+            logger.warning("settings.delay_between_cycles 无效（需为整数），已回退默认 5 秒")
 
         # 启动前运行接口结构校验
         self.health_manager.run_health_probe(self.interface_manager.interfaces)
