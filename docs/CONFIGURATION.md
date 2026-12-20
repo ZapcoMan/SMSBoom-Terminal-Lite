@@ -39,18 +39,31 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| `name` | string | ✅ | 接口名称（用于日志和显示，需唯一） |
-| `url` | string | ✅ | 请求 URL，支持 `{phone}` 与 `${VAR}` 占位符 |
-| `method` | string | ❌ | HTTP 方法：GET/POST/PUT/DELETE（默认 POST） |
-| `headers` | object | ❌ | 请求头字典（凭据值写 `${SMSBOOM_...}`） |
+| `name` | string | ✅ | 接口名称（用于日志和显示，非空且需唯一，重复会导致加载失败） |
+| `url` | string | ✅ | 请求 URL，非空，支持 `{phone}` 与 `${VAR}` 占位符 |
+| `method` | string | ❌ | HTTP 方法：GET/POST/PUT/DELETE（忽略大小写，默认 POST） |
+| `headers` | object | ❌ | 请求头字典，值支持 `${VAR}` 展开（凭据值写 `${SMSBOOM_...}`） |
 | `params` | object | ❌ | URL 查询参数字典，值支持 `{phone}` / `${VAR}` |
-| `data_template` | string | ❌ | 请求体模板，支持 `{phone}` 占位符 |
+| `data_template` | string | ❌ | 请求体模板，支持 `{phone}` / `${VAR}` 占位符；须为字符串或 null |
 | `content_type` | string | ❌ | 内容类型：`application/json`、`application/x-www-form-urlencoded` 或 `text/plain` |
-| `timeout` | integer | ❌ | 超时时间（秒），默认取 `settings.default_timeout` |
-| `enabled` | boolean | ❌ | 是否启用该接口，默认 `true` |
-| `weight` | integer | ❌ | 权重（每轮基础调用次数），默认 1 |
-| `retries` | integer | ❌ | 连接类错误重试次数，默认取 `settings.max_retries` |
-| `verify_tls` | boolean | ❌ | 是否校验 TLS 证书，默认取 `settings.verify_tls`（`true`） |
+| `timeout` | integer | ❌ | 正整数超时时间（秒），默认取 `settings.default_timeout` |
+| `enabled` | boolean | ❌ | 是否启用该接口（必须为 `true`/`false`），默认 `true` |
+| `weight` | integer | ❌ | 权重（每轮基础调用次数），须为 `>=1` 的整数，默认 1 |
+| `retries` | integer | ❌ | 可重试类异常（超时、连接拒绝/重置/一般连接失败）的重试次数，须为 `>=0` 的整数，默认取 `settings.max_retries`；TLS/代理/域名解析/重定向/URL 配置等错误不重试 |
+| `verify_tls` | boolean | ❌ | 是否校验 TLS 证书（必须为 `true`/`false`），默认取 `settings.verify_tls`（`true`） |
+
+### 配置加载校验与错误提示
+
+`InterfaceManager.load_from_config()` 会先校验配置文件结构再加载；校验失败时不会带着坏配置运行，而是记录日志、在启动界面显示黄色警告并回退到默认禁用测试接口：
+
+| 日志分类 | 触发情形 | 提示内容 |
+|----------|----------|----------|
+| `[JSON 格式错误]` | 配置文件不是合法 JSON | 给出第几行第几列与解析错误信息 |
+| `[编码错误]` | 文件不是 UTF-8 编码 | 提示文件编码错误 |
+| `[文件读取错误]` | 文件缺失、权限不足或 IO 异常 | 提示异常类型与路径 |
+| `[字段校验错误]` | `settings` 或接口字段类型/取值不合法、`name` 重复、接口不是对象等 | 指出第几个接口/接口名与具体字段，例如 `接口「短信8」的 weight 必须是 >=1 的整数: 0`、`第 2 个接口 name 重复: 短信8` |
+
+顶层还要求根节点为对象、`interfaces` 为数组且非空、`settings` 为对象；`settings` 的 `default_timeout` 须为正整数、`max_retries` 须为 `>=0` 整数、`verify_tls` 须为布尔。详细日志与异常分类见 [ARCHITECTURE.md](ARCHITECTURE.md#错误处理与异常分类)。
 
 ## 全局运行参数（`settings`）
 
@@ -58,13 +71,13 @@
 
 | 字段 | 当前值 | 说明 |
 |------|--------|------|
-| `default_timeout` | 5 | 接口未单独指定时的超时秒数 |
-| `max_retries` | 3 | 连接/超时类异常的重试次数 |
-| `delay_between_requests` | 0.05 | 每个任务之间的间隔秒数 |
-| `delay_between_cycles` | 5 | 每轮结束后的倒计时秒数 |
-| `enable_logging` | true | 保留字段，当前代码未读取；日志始终写入 `smsboom.log` |
-| `log_level` | `INFO` | 日志级别：DEBUG/INFO/WARNING/ERROR/CRITICAL |
-| `verify_tls` | true | 全局 TLS 校验证书开关 |
+| `default_timeout` | 5 | 接口未单独指定时的超时秒数；加载时校验为正整数 |
+| `max_retries` | 3 | 可重试类异常（见「配置项说明」中的 `retries`）的重试次数；加载时校验为 `>=0` 整数 |
+| `delay_between_requests` | 0.05 | 每个任务执行后的间隔秒数；类型无效时记录警告并回退 0.05 |
+| `delay_between_cycles` | 5 | 每轮结束后的倒计时秒数；类型无效时记录警告并回退 5 |
+| `enable_logging` | true | 保留字段，当前代码未读取；日志始终启用，优先写入 `smsboom.log`，不可写时回退终端 stderr |
+| `log_level` | `INFO` | 日志级别：DEBUG/INFO/WARNING/ERROR/CRITICAL；无效值记录警告并保持默认 INFO |
+| `verify_tls` | true | 全局 TLS 校验证书开关；加载时校验为布尔值 |
 
 ## 占位符使用
 
@@ -123,7 +136,7 @@
 ## 凭据与环境变量
 
 - 接口配置中不保存明文 Cookie/Token/签名，统一写成 `${SMSBOOM_Ixx_*}` 占位。
-- 程序启动时读取脚本同目录的 `.env`（`KEY=VALUE`，忽略空行与 `#` 注释），**不覆盖已存在的系统环境变量**。
+- 程序启动时读取脚本同目录的 `.env`（`KEY=VALUE`，忽略空行与 `#` 注释），**不覆盖已存在的系统环境变量**；读取失败（IO 或编码错误）会记录警告并继续。
 - 当前精简后的 9 个接口中，只有「短信8」引用 `${SMSBOOM_I08_REFERER_OPENID}`，因此 `.env` 与 `.env.example` 都只保留这 1 个变量；`.env` 内已填好真实值并随仓库提交，克隆后可直接运行。
 - 早期版本曾外置 47 个凭据变量；接口精简后其余 46 个变量已从 `.env` / `.env.example` 中删除。
 - 若某个接口引用的变量缺失，结构校验阶段会标记"缺少环境变量"并跳过，不会发出带空凭据的半截请求。
@@ -132,3 +145,5 @@
 ## 健康缓存字段
 
 `interface_health_cache.json` 保存运行期间的健康状态，结构与含义见 [ARCHITECTURE.md](ARCHITECTURE.md#健康缓存结构)。
+
+容错行为：读取时若出现编码/IO/JSON 格式/顶层结构错误，会记录对应分类警告并忽略旧缓存重新建立；单条记录字段无效时只跳过该条并汇总数量，其余记录继续加载。写入采用“先写 `.tmp` 再 `os.replace()` 原子替换”，失败时按 `[权限不足]`、`[文件写入错误]`、`[序列化错误]` 记录错误，不中断主循环。
