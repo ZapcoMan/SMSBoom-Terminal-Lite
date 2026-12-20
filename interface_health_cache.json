@@ -1,26 +1,36 @@
 {
-  "last_updated": "2026-07-25 14:59:56",
+  "last_updated": "2026-12-20 07:56:49",
   "total_interfaces": 96,
   "interfaces": {
     "短信1": {
       "success_count": 177,
-      "fail_count": 1,
-      "success_rate": 99.4,
-      "grade": "A",
+      "fail_count": 4,
+      "success_rate": 0.0,
+      "grade": "D",
       "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "last_success": false,
+      "consecutive_fails": 3,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false,
+        false
+      ]
     },
     "短信2": {
-      "success_count": 178,
-      "fail_count": 0,
-      "success_rate": 100.0,
-      "grade": "A",
+      "success_count": 180,
+      "fail_count": 1,
+      "success_rate": 66.7,
+      "grade": "B",
       "structurally_valid": true,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "dynamic_weight": 1.5,
+      "recent_results": [
+        true,
+        false,
+        true
+      ]
     },
     "短信3": {
       "success_count": 0,
@@ -30,27 +40,38 @@
       "structurally_valid": true,
       "last_success": false,
       "consecutive_fails": 60,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "短信4": {
       "success_count": 177,
-      "fail_count": 1,
-      "success_rate": 99.4,
-      "grade": "A",
+      "fail_count": 4,
+      "success_rate": 0.0,
+      "grade": "D",
       "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "last_success": false,
+      "consecutive_fails": 3,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false,
+        false
+      ]
     },
     "短信5": {
       "success_count": 177,
-      "fail_count": 1,
-      "success_rate": 99.4,
-      "grade": "A",
+      "fail_count": 4,
+      "success_rate": 0.0,
+      "grade": "D",
       "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "last_success": false,
+      "consecutive_fails": 3,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false,
+        false
+      ]
     },
     "短信6": {
       "success_count": 0,
@@ -60,7 +81,8 @@
       "structurally_valid": true,
       "last_success": false,
       "consecutive_fails": 60,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "短信7": {
       "success_count": 0,
@@ -70,57 +92,83 @@
       "structurally_valid": true,
       "last_success": false,
       "consecutive_fails": 60,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "短信8": {
-      "success_count": 177,
+      "success_count": 180,
       "fail_count": 1,
-      "success_rate": 99.4,
+      "success_rate": 100.0,
       "grade": "A",
       "structurally_valid": true,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "dynamic_weight": 3.0,
+      "recent_results": [
+        true,
+        true,
+        true
+      ]
     },
     "短信9": {
-      "success_count": 178,
+      "success_count": 181,
       "fail_count": 0,
       "success_rate": 100.0,
       "grade": "A",
       "structurally_valid": true,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "dynamic_weight": 3.0,
+      "recent_results": [
+        true,
+        true,
+        true
+      ]
     },
     "短信10": {
       "success_count": 178,
-      "fail_count": 0,
-      "success_rate": 100.0,
-      "grade": "A",
+      "fail_count": 3,
+      "success_rate": 0.0,
+      "grade": "D",
       "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "last_success": false,
+      "consecutive_fails": 3,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false,
+        false
+      ]
     },
     "短信11": {
       "success_count": 176,
-      "fail_count": 2,
-      "success_rate": 98.9,
-      "grade": "A",
+      "fail_count": 5,
+      "success_rate": 0.0,
+      "grade": "D",
       "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "last_success": false,
+      "consecutive_fails": 3,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false,
+        false
+      ]
     },
     "短信12": {
       "success_count": 178,
-      "fail_count": 0,
-      "success_rate": 100.0,
-      "grade": "A",
+      "fail_count": 3,
+      "success_rate": 0.0,
+      "grade": "D",
       "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "last_success": false,
+      "consecutive_fails": 3,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false,
+        false
+      ]
     },
     "短信13": {
       "success_count": 0,
@@ -130,17 +178,23 @@
       "structurally_valid": true,
       "last_success": false,
       "consecutive_fails": 60,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "短信14": {
       "success_count": 176,
-      "fail_count": 2,
-      "success_rate": 98.9,
-      "grade": "A",
+      "fail_count": 5,
+      "success_rate": 0.0,
+      "grade": "D",
       "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "last_success": false,
+      "consecutive_fails": 3,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false,
+        false
+      ]
     },
     "短信15": {
       "success_count": 0,
@@ -150,17 +204,23 @@
       "structurally_valid": true,
       "last_success": false,
       "consecutive_fails": 60,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "短信16": {
       "success_count": 178,
-      "fail_count": 0,
-      "success_rate": 100.0,
-      "grade": "A",
+      "fail_count": 3,
+      "success_rate": 0.0,
+      "grade": "D",
       "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "last_success": false,
+      "consecutive_fails": 3,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false,
+        false
+      ]
     },
     "request_url26": {
       "success_count": 0,
@@ -170,7 +230,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url1": {
       "success_count": 0,
@@ -180,7 +241,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url2": {
       "success_count": 0,
@@ -190,7 +252,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url3": {
       "success_count": 0,
@@ -200,7 +263,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url4": {
       "success_count": 0,
@@ -210,7 +274,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url5": {
       "success_count": 0,
@@ -220,7 +285,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url6": {
       "success_count": 0,
@@ -230,7 +296,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url7": {
       "success_count": 0,
@@ -240,7 +307,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url8": {
       "success_count": 0,
@@ -250,7 +318,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url9": {
       "success_count": 178,
@@ -260,7 +329,8 @@
       "structurally_valid": true,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "dynamic_weight": 3.0,
+      "recent_results": []
     },
     "request_url10": {
       "success_count": 0,
@@ -270,7 +340,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url11": {
       "success_count": 0,
@@ -280,7 +351,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url12": {
       "success_count": 0,
@@ -290,7 +362,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url13": {
       "success_count": 0,
@@ -300,7 +373,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url14": {
       "success_count": 0,
@@ -310,7 +384,8 @@
       "structurally_valid": true,
       "last_success": false,
       "consecutive_fails": 60,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url15": {
       "success_count": 0,
@@ -320,7 +395,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url16": {
       "success_count": 0,
@@ -330,7 +406,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url17": {
       "success_count": 0,
@@ -340,7 +417,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url18": {
       "success_count": 0,
@@ -350,7 +428,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url19": {
       "success_count": 0,
@@ -360,7 +439,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url20": {
       "success_count": 0,
@@ -370,7 +450,8 @@
       "structurally_valid": true,
       "last_success": false,
       "consecutive_fails": 60,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url21": {
       "success_count": 0,
@@ -380,7 +461,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url22": {
       "success_count": 0,
@@ -390,7 +472,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url23": {
       "success_count": 0,
@@ -400,17 +483,22 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url24": {
       "success_count": 0,
-      "fail_count": 0,
+      "fail_count": 2,
       "success_rate": 0.0,
       "grade": "D",
-      "structurally_valid": false,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "structurally_valid": true,
+      "last_success": false,
+      "consecutive_fails": 2,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false
+      ]
     },
     "request_url25": {
       "success_count": 0,
@@ -420,7 +508,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url27": {
       "success_count": 0,
@@ -430,7 +519,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url28": {
       "success_count": 0,
@@ -440,7 +530,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url29": {
       "success_count": 0,
@@ -450,7 +541,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url30": {
       "success_count": 0,
@@ -460,7 +552,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url31": {
       "success_count": 0,
@@ -470,7 +563,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url32": {
       "success_count": 0,
@@ -480,7 +574,8 @@
       "structurally_valid": true,
       "last_success": false,
       "consecutive_fails": 60,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "request_url33": {
       "success_count": 0,
@@ -490,7 +585,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_qixin18_sms": {
       "success_count": 0,
@@ -500,7 +596,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_mikecrm_sms": {
       "success_count": 0,
@@ -510,7 +607,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_dxmbaoxian_sms": {
       "success_count": 0,
@@ -520,7 +618,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_planplus_sms": {
       "success_count": 0,
@@ -530,7 +629,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_cindasc_sms": {
       "success_count": 0,
@@ -540,7 +640,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_ghd_sms": {
       "success_count": 0,
@@ -550,7 +651,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_ctrip_sms": {
       "success_count": 0,
@@ -560,7 +662,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_lvcchong_sms": {
       "success_count": 0,
@@ -570,7 +673,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_yakeyun_sms": {
       "success_count": 0,
@@ -580,7 +684,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_ygj_sms": {
       "success_count": 0,
@@ -590,7 +695,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_dsssp_sms": {
       "success_count": 0,
@@ -600,27 +706,38 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_icharge_sms": {
-      "success_count": 178,
+      "success_count": 181,
       "fail_count": 0,
       "success_rate": 100.0,
       "grade": "A",
       "structurally_valid": true,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "dynamic_weight": 3.0,
+      "recent_results": [
+        true,
+        true,
+        true
+      ]
     },
     "send_bird_sms": {
       "success_count": 178,
-      "fail_count": 0,
-      "success_rate": 100.0,
-      "grade": "A",
+      "fail_count": 3,
+      "success_rate": 0.0,
+      "grade": "D",
       "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "last_success": false,
+      "consecutive_fails": 3,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false,
+        false
+      ]
     },
     "send_hellobike_sms": {
       "success_count": 0,
@@ -630,7 +747,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_myzhishi_sms": {
       "success_count": 0,
@@ -640,17 +758,23 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_suzhiyouxuan_sms": {
       "success_count": 177,
-      "fail_count": 1,
-      "success_rate": 99.4,
-      "grade": "A",
+      "fail_count": 4,
+      "success_rate": 0.0,
+      "grade": "D",
       "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "last_success": false,
+      "consecutive_fails": 3,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false,
+        false
+      ]
     },
     "send_jswxjy_sms": {
       "success_count": 0,
@@ -660,27 +784,38 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_yangfedu_sms": {
-      "success_count": 174,
+      "success_count": 177,
       "fail_count": 4,
-      "success_rate": 97.8,
-      "grade": "A",
-      "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
-    },
-    "send_yidivip_sms": {
-      "success_count": 178,
-      "fail_count": 0,
       "success_rate": 100.0,
       "grade": "A",
       "structurally_valid": true,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "dynamic_weight": 3.0,
+      "recent_results": [
+        true,
+        true,
+        true
+      ]
+    },
+    "send_yidivip_sms": {
+      "success_count": 178,
+      "fail_count": 3,
+      "success_rate": 0.0,
+      "grade": "D",
+      "structurally_valid": true,
+      "last_success": false,
+      "consecutive_fails": 3,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false,
+        false
+      ]
     },
     "send_linde_sms": {
       "success_count": 0,
@@ -690,7 +825,8 @@
       "structurally_valid": true,
       "last_success": false,
       "consecutive_fails": 60,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_dxzuji_sms": {
       "success_count": 0,
@@ -700,17 +836,23 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_quzhououlan_sms": {
       "success_count": 177,
-      "fail_count": 1,
-      "success_rate": 99.4,
-      "grade": "A",
+      "fail_count": 4,
+      "success_rate": 0.0,
+      "grade": "D",
       "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "last_success": false,
+      "consecutive_fails": 3,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false,
+        false
+      ]
     },
     "send_ddzuwu_sms": {
       "success_count": 0,
@@ -720,7 +862,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_yimitongxun_sms": {
       "success_count": 0,
@@ -730,47 +873,68 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_request1": {
       "success_count": 178,
-      "fail_count": 0,
-      "success_rate": 100.0,
-      "grade": "A",
+      "fail_count": 3,
+      "success_rate": 0.0,
+      "grade": "D",
       "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "last_success": false,
+      "consecutive_fails": 3,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false,
+        false
+      ]
     },
     "send_request2": {
       "success_count": 178,
-      "fail_count": 0,
-      "success_rate": 100.0,
-      "grade": "A",
+      "fail_count": 3,
+      "success_rate": 0.0,
+      "grade": "D",
       "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "last_success": false,
+      "consecutive_fails": 3,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false,
+        false
+      ]
     },
     "send_request3": {
-      "success_count": 178,
+      "success_count": 181,
       "fail_count": 0,
       "success_rate": 100.0,
       "grade": "A",
       "structurally_valid": true,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "dynamic_weight": 3.0,
+      "recent_results": [
+        true,
+        true,
+        true
+      ]
     },
     "send_request4": {
-      "success_count": 178,
+      "success_count": 181,
       "fail_count": 0,
       "success_rate": 100.0,
       "grade": "A",
       "structurally_valid": true,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "dynamic_weight": 3.0,
+      "recent_results": [
+        true,
+        true,
+        true
+      ]
     },
     "send_request5": {
       "success_count": 0,
@@ -780,7 +944,8 @@
       "structurally_valid": true,
       "last_success": false,
       "consecutive_fails": 60,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_request6": {
       "success_count": 0,
@@ -790,7 +955,8 @@
       "structurally_valid": true,
       "last_success": false,
       "consecutive_fails": 60,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_request7": {
       "success_count": 0,
@@ -800,17 +966,23 @@
       "structurally_valid": true,
       "last_success": false,
       "consecutive_fails": 60,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_request8": {
-      "success_count": 135,
+      "success_count": 138,
       "fail_count": 11,
-      "success_rate": 92.5,
+      "success_rate": 100.0,
       "grade": "A",
       "structurally_valid": true,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "dynamic_weight": 3.0,
+      "recent_results": [
+        true,
+        true,
+        true
+      ]
     },
     "send_request9": {
       "success_count": 0,
@@ -820,27 +992,38 @@
       "structurally_valid": true,
       "last_success": false,
       "consecutive_fails": 60,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_request10": {
-      "success_count": 177,
+      "success_count": 180,
       "fail_count": 1,
-      "success_rate": 99.4,
-      "grade": "A",
-      "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
-    },
-    "send_request11": {
-      "success_count": 178,
-      "fail_count": 0,
       "success_rate": 100.0,
       "grade": "A",
       "structurally_valid": true,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "dynamic_weight": 3.0,
+      "recent_results": [
+        true,
+        true,
+        true
+      ]
+    },
+    "send_request11": {
+      "success_count": 180,
+      "fail_count": 1,
+      "success_rate": 66.7,
+      "grade": "B",
+      "structurally_valid": true,
+      "last_success": false,
+      "consecutive_fails": 1,
+      "dynamic_weight": 1.5,
+      "recent_results": [
+        true,
+        true,
+        false
+      ]
     },
     "send_request12": {
       "success_count": 0,
@@ -850,7 +1033,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_request13": {
       "success_count": 0,
@@ -860,7 +1044,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_request14": {
       "success_count": 0,
@@ -870,7 +1055,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_request15": {
       "success_count": 0,
@@ -880,7 +1066,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_request16": {
       "success_count": 0,
@@ -890,7 +1077,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_request17": {
       "success_count": 0,
@@ -900,7 +1088,8 @@
       "structurally_valid": true,
       "last_success": false,
       "consecutive_fails": 60,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_request18": {
       "success_count": 0,
@@ -910,7 +1099,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_request19": {
       "success_count": 0,
@@ -920,17 +1110,23 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_request20": {
       "success_count": 178,
-      "fail_count": 0,
-      "success_rate": 100.0,
-      "grade": "A",
+      "fail_count": 3,
+      "success_rate": 0.0,
+      "grade": "D",
       "structurally_valid": true,
-      "last_success": true,
-      "consecutive_fails": 0,
-      "dynamic_weight": 3.0
+      "last_success": false,
+      "consecutive_fails": 3,
+      "dynamic_weight": 0.0,
+      "recent_results": [
+        false,
+        false,
+        false
+      ]
     },
     "send_request21": {
       "success_count": 0,
@@ -940,7 +1136,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_request22": {
       "success_count": 0,
@@ -950,7 +1147,8 @@
       "structurally_valid": false,
       "last_success": true,
       "consecutive_fails": 0,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     },
     "send_showinai_sms": {
       "success_count": 4,
@@ -960,7 +1158,8 @@
       "structurally_valid": true,
       "last_success": false,
       "consecutive_fails": 18,
-      "dynamic_weight": 0.0
+      "dynamic_weight": 0.0,
+      "recent_results": []
     }
   }
 }
