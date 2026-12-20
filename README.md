@@ -24,7 +24,7 @@ SMSBoom-Terminal-Lite 是一个单文件、配置驱动的 Python 终端工具�
 > ⚠️ **免责声明**：本工具仅用于学习交流与授权范围内的安全测试，请确保使用符合当地法律法规，任何滥用行为导致的后果由使用者自行承担。
 
 > 📚 **原 README 多余内容去向**：原说明书中较长的架构、配置字段、运行示例、注意事项、防护建议、完整 FAQ 与路线图已拆分到 `docs/` 目录：
-> - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 代码架构、核心组件、健康评级与调度算法、请求判定、错误处理与异常分类、重试与日志
+> - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 代码架构、核心组件、健康评级与调度算法、请求判定、错误处理与异常分类、Clash 代理集成、重试与日志
 > - [docs/CONFIGURATION.md](docs/CONFIGURATION.md) — 接口配置字段、全局 `settings`、占位符、凭据与环境变量、结构校验规则、配置加载校验与错误提示
 > - [docs/USAGE.md](docs/USAGE.md) — 运行示例、注意事项、防护建议、完整 FAQ、错误排查、开发路线图
 
@@ -35,9 +35,10 @@ SMSBoom-Terminal-Lite 是一个单文件、配置驱动的 Python 终端工具�
 - 🧠 **健康感知调度**：按最近 20 次结果滑动评级，A×3 / B×1.5 / C×0.5 / D 跳过；连续失败 3 次降级观察
 - ✅ **业务级成功判定**：HTTP 状态码 + 响应体业务码/失败文案综合判定，不再把"HTTP 200 但业务失败"计为成功
 - 🔐 **凭据集中管理**：Cookie / Token / 签名统一走 `${SMSBOOM_*}` 环境变量，真实值放 `.env` 随仓库提供
-- ⚙️ **全局参数可配**：超时、重试、请求间隔、轮次间隔、日志级别、TLS 校验均在 `settings` 中配置
+- ⚙️ **全局参数可配**：超时、重试、请求间隔、轮次间隔、日志级别、TLS 校验、Clash 代理均在 `settings` 中配置
 - 🛡️ **安全默认值**：TLS 证书校验默认开启、手机号严格校验并脱敏展示、缺失环境变量的接口直接跳过
 - 🧯 **分类错误处理**：请求异常按超时/连接/TLS/代理/DNS/URL 等分类决定是否重试并给出建议；配置字段校验、缓存容错、日志脱敏与不可写回退
+- 🌐 **可选 Clash 代理**：`settings.clash.enabled=true` 后所有请求经本地 Clash HTTP 代理发出；自动探测 Selector 策略组并按 `switch_interval` 后台切换节点，Clash 不可用时回退直连并给出提示
 - 📝 **路径无关**：配置、缓存、日志、`.env` 均按脚本所在目录解析，可从任意工作目录启动
 
 ### 🛠️ 技术栈
@@ -117,7 +118,7 @@ python SMSBoom_Refactored.py
 
 ### 使用流程
 
-1. **启动程序** — 显示 Logo 与免责声明
+1. **启动程序** — 显示 Logo 与免责声明；若 `settings.clash.enabled=true`，同时探测 Clash 代理端口与控制 API 并显示状态（不可用时黄色警告并回退直连）
 2. **输入手机号** — 11 位大陆手机号（`^1[3-9]\d{9}$`），输入 `q` 退出
 3. **确认操作** — 以脱敏形式（如 `138****8000`）二次确认
 4. **结构校验** — 确认手机号后、开始请求前，以本地静态检查标记结构无效/缺少环境变量的接口并写入健康缓存
@@ -132,7 +133,7 @@ python SMSBoom_Refactored.py
 ```
 SMSBoom-Terminal-Lite/
 ├── 📄 README.md                    # 项目说明（本文件）
-├── 📄 SMSBoom_Refactored.py        # 主程序（1188 行，单文件）
+├── 📄 SMSBoom_Refactored.py        # 主程序（1510 行，单文件）
 ├── 📄 interfaces_complete.json     # 接口配置（9 个接口 + settings + statistics）
 ├── 📄 interface_health_cache.json  # 接口健康缓存（运行后自动更新）
 ├── 📄 requirements.txt             # Python 依赖清单
@@ -166,6 +167,7 @@ SMSBoom-Terminal-Lite/
 | 健康缓存 | `interface_health_cache.json` | 9 条接口均有记录（最近写入 `2026-12-20 08:21:06`）；`request_url9` 仍是旧的 A 级有效记录，下次开始前结构校验会将其改为无效并跳过 |
 | 业务判定 / 重试 / TLS / 占位符 | 开发期桩响应测试（`requests` 替换为假响应） | ✅ 已覆盖验证，仓库未保留测试脚本 |
 | 错误处理 | 异常分类、配置字段校验、缓存容错、发送重试的本地验证 | ✅ 全部通过（分类结果、重试次数与回退行为符合预期） |
+| Clash 代理 | 假 Clash 控制 API + 代理端口桩（策略组探测、手动/自动节点切换、不可用回退直连、`proxies` 参数传递、配置校验） | ✅ 全部通过 |
 
 **快速自检：**
 
@@ -221,8 +223,29 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 | `enable_logging` | true | 保留字段（当前代码未读取，日志始终启用；文件不可写时回退终端） |
 | `log_level` | INFO | 日志级别：DEBUG / INFO / WARNING / ERROR / CRITICAL；无效值警告并保持 INFO |
 | `verify_tls` | true | 全局 TLS 证书校验开关（布尔值） |
+| `clash` | 对象（enabled=false） | 可选 Clash 代理配置，字段见下方「Clash 代理（可选）」 |
 
 **凭据配置**：接口中仅使用 `${SMSBOOM_I08_REFERER_OPENID}` 一个变量，`.env` 与 `.env.example` 均只保留该变量；程序启动时自动加载脚本同目录 `.env`，且不覆盖已存在的系统环境变量。详细说明见 [docs/CONFIGURATION.md](docs/CONFIGURATION.md#凭据与环境变量)。
+
+### 🌐 Clash 代理（可选）
+
+项目默认直连。将 `interfaces_complete.json` 中 `settings.clash.enabled` 设为 `true` 后，每个请求都会附加 Clash 本地 HTTP 代理：
+
+| 字段 | 默认值 | 说明 |
+|------|--------|------|
+| `enabled` | `false` | 是否启用 Clash 代理；`false` 时全部直连 |
+| `api_url` | `http://127.0.0.1:9090` | Clash 外部控制 API 地址（`external-controller`） |
+| `secret` | 空字符串 | 控制 API 的 Bearer 密钥；支持 `${VAR}` 环境变量占位 |
+| `proxy_host` | `127.0.0.1` | Clash HTTP 代理监听地址 |
+| `proxy_port` | `7899` | Clash HTTP 代理端口（需与 Clash 配置一致） |
+| `auto_switch` | `true` | 是否由后台线程定时切换节点 |
+| `switch_interval` | `30` | 自动切换间隔（秒，`>=1`） |
+| `group` | 空字符串 | 策略组名；留空自动探测（优先 `Proxy`/`PROXY`/`全局`/`GLOBAL`，否则首个 `Selector` 组） |
+
+- 启用时先检测 `proxy_host:proxy_port` 是否可连接；不可连接则输出警告并**回退直连**，不会让全部请求因本地代理未启动而失败。
+- 控制 API 不可用或没有可用策略组/节点时，仍按固定节点走代理，只是不自动切换。
+- 自动切换在开始执行后由后台线程按 `switch_interval` 切到下一个节点，`Ctrl+C` 或退出时停止线程。
+- 非法 `settings.clash` 字段会在配置加载阶段被拒绝并提示具体字段；详细规则见 [docs/CONFIGURATION.md](docs/CONFIGURATION.md#clash-代理settingsclash)。
 
 ---
 
@@ -237,6 +260,7 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 - **异常隔离**：单个接口请求构建失败、未预期请求异常或响应失败只影响该接口本次请求，不中断主循环
 - **日志脱敏与回退**：`smsboom.log` 仅写脚本同目录并被 `.gitignore` 忽略，不入版本库；日志掩码手机号与 `token/openid/key/secret/password/sessionid/authorization` 参数，不记录响应正文；日志文件不可写时回退 stderr 并提示
 - **健康缓存容错**：读取时损坏记录分类警告并尽量跳过保留有效条目；写入先写 `.tmp` 再原子替换，失败按权限/写入/序列化分类记录
+- **Clash 代理隔离**：访问本地 Clash 控制 API 的会话关闭 `trust_env`，避免继承 `HTTP_PROXY`/`HTTPS_PROXY` 造成二次代理或回环；`secret` 不写入日志
 - **凭据提醒**：`.env` 含真实第三方凭据并随仓库提交，请仅在可信/私有仓库使用；如外泄请到对应平台重置/轮换
 
 ---
@@ -251,6 +275,7 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 | 可重试请求异常 | `[连接超时]` `[读取超时]` `[请求超时]` `[连接被拒绝]` `[连接被重置]` `[连接失败]` | 等待 `min(0.5×尝试序号, 2.0)` 秒后重试，总计最多 `retries + 1` 次尝试 |
 | 不可重试请求异常 | `[TLS/SSL 错误]` `[代理连接失败]` `[域名解析失败]` `[重定向过多]` `[URL 配置错误]` `[请求异常]` | 只尝试一次，日志给出对应排查建议 |
 | 响应异常 | `[响应异常]`（附 HTTP 状态或业务字段原因） | 不重试，本次请求计失败，不输出响应正文 |
+| Clash 代理 | 启动界面状态行 + 日志 | 端口不可用回退直连；控制 API/策略组异常提示按固定节点运行；节点切换失败仅记警告不中断主循环 |
 | 缓存读写 | `[权限不足]` `[文件写入错误]` `[序列化错误]` 等 | 读取容错跳过无效条目；写入 `.tmp` 后原子替换，失败不中断主循环 |
 | 程序级异常 | `EOFError` / `OSError` / 其他 `Exception` | 分类提示；未知异常记录完整堆栈并提示查看 `smsboom.log` |
 
@@ -348,8 +373,8 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 本项目是对上游仓库的**二次开发**，上游地址在代码中明确保留：
 
 - **上游仓库**：[MallocPointer/SMSBoom-Terminal](https://github.com/MallocPointer/SMSBoom-Terminal)
-- **代码出处**：`SMSBoom_Refactored.py` 第 986 行免责声明文本 —— `感谢上一个项目的作者：https://github.com/MallocPointer/SMSBoom-Terminal`
-- **二次开发内容**：面向对象重构、配置驱动接口、结构校验与健康调度、业务级成功判定、请求重试与 TLS 校验、凭据环境变量化、路径无关化、接口与文档精简
+- **代码出处**：`SMSBoom_Refactored.py` 第 1261 行免责声明文本 —— `感谢上一个项目的作者：https://github.com/MallocPointer/SMSBoom-Terminal`
+- **二次开发内容**：面向对象重构、配置驱动接口、结构校验与健康调度、业务级成功判定、请求重试与 TLS 校验、凭据环境变量化、路径无关化、接口与文档精简、可选 Clash 代理（策略组探测与节点自动切换）
 
 在此向上游项目的作者 **[MallocPointer](https://github.com/MallocPointer)** 及所有贡献者致以诚挚的敬意与感谢！没有上游项目的探索与开源，就没有本项目的二次开发基础。
 
@@ -366,4 +391,4 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 
 *最后更新时间：2026-12-20*
 
-*最新更新：完善错误处理（请求异常分类与重试策略、配置字段校验、健康缓存容错与原子写入、日志脱敏与不可写回退、程序级异常提示），并同步更新 README 与 `docs/` 文档*
+*最新更新：融合可选 Clash 代理支持（`settings.clash` 开关、策略组自动探测、后台定时切换节点、不可用回退直连、请求代理参数传递与配置校验），并同步更新 README 与 `docs/` 文档*
