@@ -12,11 +12,11 @@
 | `description` | 文本 | 配置说明 |
 | `last_updated` | `"2026-12-20"` | 配置更新日期 |
 | `total_interfaces` | `9` | 接口条目数 |
-| `statistics` | 对象 | 分类统计（中文命名 2、request_url 1、send_sms 2、send_request 4、启用且结构有效 8、待配置环境变量 1、已禁用 1） |
+| `statistics` | 对象 | 配置附带的说明性统计，程序运行时不读取；当前值为中文命名接口 2、request_url 1、send_sms 2、send_request 4、启用且结构有效 8、其中待配置环境变量 1、已禁用(结构无效) 1。其中"待配置环境变量""已禁用(结构无效)"为历史统计口径，与当前 9 条接口 `enabled` 均为 `true`、唯一环境变量已配置的实际情况不完全一致，实际调度以运行前的结构校验结果为准 |
 | `settings` | 对象 | 全局运行参数，见下文 |
 | `interfaces` | 数组 | 接口条目列表 |
 
-接口条目示例（字段已省略凭据值）：
+接口条目示例（为简洁仅保留部分请求头；实际 `短信8` 配置的 `headers` 字段更多，凭据以 `${VAR}` 占位）：
 
 ```json
 {
@@ -77,14 +77,17 @@
 
 ## 结构校验规则
 
-程序启动后、进入循环前会执行一次本地静态检查（不发网络请求），判定项包括：
+在用户确认手机号后、开始请求前会执行一次本地静态检查（方法名 `run_health_probe`，不发网络请求，不是联网探活），判定项包括：
 
-- URL 是否以 `http://` 或 `https://` 开头且包含主机名；
-- `data_template`（若声明为 JSON）替换占位符后能否解析为合法 JSON；
-- URL / `params` / `data_template` 是否至少包含一个 `{phone}`；
-- 引用的 `${SMSBOOM_*}` 环境变量是否全部存在。
+- URL 非空且以 `http://` 或 `https://` 开头（不校验主机名、连通性或接口是否真的可用）；
+- `data_template` 非空时按 `content_type` 检查：
+  - `application/json`：归一化模板并将 `{phone}` 替换为测试号码后，能否被 `json.loads` 解析为合法 JSON；
+  - `application/x-www-form-urlencoded`：内容长度需大于 1，且不能是 `{`、`,`、`{phone}` 等明显无效值；
+  - `text/plain`：内容长度需大于 1；
+  - 同时要求 URL、`params`、模板中至少一处包含 `{phone}`（模板为空时则要求 URL 或 `params` 含 `{phone}`）；
+- 配置中引用的 `${VAR}` 环境变量是否全部存在（从系统环境或同目录 `.env` 展开）。
 
-校验结果写回 `interface_health_cache.json` 的 `structurally_valid`；未通过的接口记录为 D 级、权重 0，不参与调度。
+校验结果写回 `interface_health_cache.json` 的 `structurally_valid`；未通过的接口记录为 D 级、权重 0，不参与调度。通过结构校验只代表配置格式正确，接口是否真的可用仍需实际请求后由健康统计体现。
 
 ## 禁用接口
 
