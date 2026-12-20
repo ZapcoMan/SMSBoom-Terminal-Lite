@@ -8,12 +8,15 @@ import logging
 import os
 import random
 import re
+import socket
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
+from urllib.parse import quote
 
 import requests
 import urllib3
@@ -33,6 +36,18 @@ ENV_FILE = BASE_DIR / '.env'
 ENV_PATTERN = re.compile(r'\$\{([A-Za-z_][A-Za-z0-9_]*)\}')
 RECENT_WINDOW = 20  # 健康评级只看最近 N 次结果
 LOG_FILE_ERROR: Optional[str] = None
+
+# Clash 代理默认配置（settings.clash）
+DEFAULT_CLASH_SETTINGS: Dict = {
+    'enabled': False,
+    'api_url': 'http://127.0.0.1:9090',
+    'secret': '',
+    'proxy_host': '127.0.0.1',
+    'proxy_port': 7899,
+    'auto_switch': True,
+    'switch_interval': 30,
+    'group': '',
+}
 
 
 def configure_logging():
@@ -91,6 +106,53 @@ def expand_env(value: str, missing: Optional[Set[str]] = None) -> str:
 load_env_file()
 
 
+def normalize_clash_settings(raw) -> Dict:
+    """校验并补全 settings.clash 配置；缺省字段使用默认值，配置不合法时抛出 ValueError"""
+    if raw is None:
+        return dict(DEFAULT_CLASH_SETTINGS)
+    if not isinstance(raw, dict):
+        raise ValueError("settings.clash 必须是对象")
+
+    cfg = dict(DEFAULT_CLASH_SETTINGS)
+    cfg.update(raw)
+
+    if not isinstance(cfg['enabled'], bool):
+        raise ValueError(f"settings.clash.enabled 必须是 true/false: {cfg['enabled']!r}")
+
+    api_url = cfg['api_url']
+    if not isinstance(api_url, str) or not api_url.strip().startswith(('http://', 'https://')):
+        raise ValueError(f"settings.clash.api_url 必须以 http:// 或 https:// 开头: {api_url!r}")
+    cfg['api_url'] = api_url.strip().rstrip('/')
+
+    if not isinstance(cfg['secret'], str):
+        raise ValueError("settings.clash.secret 必须是字符串（可为空）")
+
+    proxy_host = cfg['proxy_host']
+    if not isinstance(proxy_host, str) or not proxy_host.strip():
+        raise ValueError(f"settings.clash.proxy_host 必须是非空字符串: {proxy_host!r}")
+    cfg['proxy_host'] = proxy_host.strip()
+
+    proxy_port = cfg['proxy_port']
+    if isinstance(proxy_port, bool) or not isinstance(proxy_port, int) or not 1 <= proxy_port <= 65535:
+        raise ValueError(f"settings.clash.proxy_port 必须是 1-65535 的整数: {proxy_port!r}")
+
+    if not isinstance(cfg['auto_switch'], bool):
+        raise ValueError(f"settings.clash.auto_switch 必须是 true/false: {cfg['auto_switch']!r}")
+
+    switch_interval = cfg['switch_interval']
+    if isinstance(switch_interval, bool) or not isinstance(switch_interval, int) or switch_interval < 1:
+        raise ValueError(f"settings.clash.switch_interval 必须是 >=1 的整数（秒）: {switch_interval!r}")
+
+    group = cfg['group']
+    if group is None:
+        group = ''
+    if not isinstance(group, str):
+        raise ValueError(f"settings.clash.group 必须是字符串（空串表示自动探测）: {group!r}")
+    cfg['group'] = group.strip()
+
+    return cfg
+
+
 class RequestMethod(Enum):
     """HTTP请求方法枚举"""
     GET = "GET"
@@ -125,7 +187,8 @@ def classify_request_exception(exc: requests.RequestException) -> Tuple[str, boo
         return ("TLS/SSL 错误", False,
                 "检查系统时间、代理或目标站点证书；确认站点可信后再考虑将接口 verify_tls 设为 false")
     if isinstance(exc, requests.exceptions.ProxyError):
-        return ("代理连接失败", False, "检查系统或环境变量中的代理配置（HTTP_PROXY/HTTPS_PROXY）")
+        return ("代理连接失败", False,
+                "检查系统/环境变量代理配置；若启用了 Clash 代理，请确认 Clash 已运行且 settings.clash.proxy_port 正确")
     if isinstance(exc, requests.exceptions.ConnectTimeout):
         return ("连接超时", True, "检查网络与目标站点连通性，或适当增大接口 timeout")
     if isinstance(exc, requests.exceptions.ReadTimeout):
@@ -151,6 +214,212 @@ def classify_request_exception(exc: requests.RequestException) -> Tuple[str, boo
             return ("连接被重置", True, "目标服务主动断开连接，可能是风控或临时故障，可稍后重试")
         return ("连接失败", True, "检查网络、代理或目标服务是否可用")
     return ("请求异常", False, f"查看日志中的异常类型 {type(exc).__name__} 并检查接口配置")
+
+
+class ClashAPI:
+    """Clash 外部控制 API 客户端（用于探测策略组、节点与切换节点）"""
+
+    def __init__(self, base_api: str, secret: str = '', timeout: float = 5.0):
+        self.base_api = base_api.rstrip('/')
+        self.headers = {'Authorization': f'Bearer {secret}'} if secret else {}
+        self.timeout = timeout
+        # 本地控制 API 不应经过系统代理环境变量，避免被 HTTP_PROXY/HTTPS_PROXY 二次代理
+        self._session = requests.Session()
+        self._session.trust_env = False
+
+    def close(self):
+        self._session.close()
+
+    def get_proxies(self) -> Dict:
+        """获取 Clash 全部代理/策略组信息"""
+        resp = self._session.get(
+            f"{self.base_api}/proxies",
+            headers=self.headers,
+            timeout=self.timeout,
+            verify=False,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        proxies = data.get('proxies') if isinstance(data, dict) else None
+        if not isinstance(proxies, dict):
+            raise ValueError("Clash API 返回数据缺少 proxies 对象")
+        return proxies
+
+    def switch_proxy(self, group_name: str, proxy_name: str):
+        """切换指定策略组的当前节点"""
+        resp = self._session.put(
+            f"{self.base_api}/proxies/{quote(group_name, safe='')}",
+            headers=self.headers,
+            json={'name': proxy_name},
+            timeout=self.timeout,
+            verify=False,
+        )
+        resp.raise_for_status()
+
+    @staticmethod
+    def auto_detect_group(proxies: Dict) -> Optional[str]:
+        """自动探测可用策略组：优先常见名称，其次第一个 Selector 类型组"""
+        for name in ('Proxy', 'PROXY', '全局', 'GLOBAL'):
+            info = proxies.get(name)
+            if isinstance(info, dict) and info.get('type') == 'Selector':
+                return name
+        for name, info in proxies.items():
+            if isinstance(info, dict) and info.get('type') == 'Selector':
+                return name
+        return None
+
+
+class ClashProxyService:
+    """Clash 代理服务：提供 requests 兼容代理字典，并可按间隔自动切换节点"""
+
+    def __init__(self, config: Optional[Dict] = None):
+        cfg = normalize_clash_settings(config)
+        self.api_url: str = cfg['api_url']
+        self.secret: str = expand_env(cfg['secret'])
+        self.proxy_host: str = cfg['proxy_host']
+        self.proxy_port: int = cfg['proxy_port']
+        self.auto_switch: bool = cfg['auto_switch']
+        self.switch_interval: int = cfg['switch_interval']
+        self.group_name: Optional[str] = cfg['group'] or None
+        self.nodes: List[str] = []
+        self.current_node: Optional[str] = None
+        self.api_ok: bool = False
+        self.proxy_ok: bool = False
+        self.last_error: Optional[str] = None
+        self._api: Optional[ClashAPI] = None
+        self._stop_event = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+        self._lock = threading.Lock()
+
+    def _check_proxy_port(self) -> bool:
+        """检测本地 Clash 代理端口是否可连接"""
+        try:
+            with socket.create_connection((self.proxy_host, self.proxy_port), timeout=1.5):
+                return True
+        except OSError:
+            return False
+
+    def initialize(self) -> Tuple[bool, str]:
+        """探测代理端口与 Clash 控制 API；返回 (代理是否可用, 说明)"""
+        self.last_error = None
+        self.api_ok = False
+        self.proxy_ok = self._check_proxy_port()
+        if not self.proxy_ok:
+            self.last_error = f"代理端口 {self.proxy_host}:{self.proxy_port} 不可连接（Clash 是否已启动并开启 HTTP 代理端口？）"
+            logger.warning(f"Clash 代理不可用: {self.last_error}")
+            return False, self.last_error
+
+        self._api = ClashAPI(self.api_url, self.secret)
+        try:
+            proxies = self._api.get_proxies()
+        except (requests.RequestException, ValueError) as e:
+            self.api_ok = False
+            self.last_error = f"控制 API {self.api_url} 不可用（{mask_sensitive_text(str(e))}）"
+            message = (
+                f"代理端口 {self.proxy_host}:{self.proxy_port} 可用，但{self.last_error}，"
+                "无法自动探测/切换节点，本次按固定节点运行"
+            )
+            logger.warning(f"Clash {message}")
+            return True, message
+
+        self.api_ok = True
+        if not self.group_name:
+            self.group_name = ClashAPI.auto_detect_group(proxies)
+
+        group_info = proxies.get(self.group_name) if self.group_name else None
+        if not isinstance(group_info, dict):
+            group_hint = self.group_name or '（未探测到 Selector 策略组）'
+            message = (
+                f"代理端口 {self.proxy_host}:{self.proxy_port} 可用，但未找到策略组 {group_hint}，"
+                "自动切换不可用，本次按固定节点运行"
+            )
+            self.last_error = message
+            logger.warning(f"Clash {message}")
+            return True, message
+
+        self.nodes = [n for n in group_info.get('all', []) if isinstance(n, str)]
+        now = group_info.get('now')
+        self.current_node = now if isinstance(now, str) else None
+        message = (
+            f"代理端口 {self.proxy_host}:{self.proxy_port}｜策略组: {self.group_name}｜"
+            f"节点数: {len(self.nodes)}｜当前节点: {self.current_node or '未知'}"
+        )
+        logger.info(f"Clash 代理初始化成功: {message}")
+        return True, message
+
+    def get_proxy(self) -> Optional[Dict[str, str]]:
+        """返回 requests 兼容的 proxies 字典；代理不可用时返回 None（直连）"""
+        if not self.proxy_ok:
+            return None
+        host = f"[{self.proxy_host}]" if ':' in self.proxy_host and not self.proxy_host.startswith('[') else self.proxy_host
+        proxy_url = f"http://{host}:{self.proxy_port}"
+        return {'http': proxy_url, 'https': proxy_url}
+
+    def switch_node(self, node_name: Optional[str] = None) -> bool:
+        """切换到指定节点；不传 node_name 时切换到列表中的下一个节点"""
+        with self._lock:
+            if not self._api or not self.api_ok or not self.group_name or not self.nodes:
+                logger.warning("Clash 节点切换跳过[不可用]: 控制 API 未连接或无可用策略组/节点")
+                return False
+            if node_name is not None:
+                if node_name not in self.nodes:
+                    logger.warning(f"Clash 节点切换失败[节点不存在]: {node_name}")
+                    return False
+                target = node_name
+            else:
+                if self.current_node in self.nodes:
+                    target = self.nodes[(self.nodes.index(self.current_node) + 1) % len(self.nodes)]
+                else:
+                    target = self.nodes[0]
+            try:
+                self._api.switch_proxy(self.group_name, target)
+            except (requests.RequestException, ValueError) as e:
+                logger.warning(
+                    f"Clash 节点切换失败[{type(e).__name__}]: {mask_sensitive_text(str(e))}"
+                )
+                return False
+            self.current_node = target
+            logger.info(f"Clash 节点已切换: {target}（策略组 {self.group_name}）")
+            return True
+
+    def start(self) -> bool:
+        """启动后台自动切换线程；未开启自动切换或无节点时返回 False"""
+        if not self.proxy_ok or not self.auto_switch or not self.api_ok:
+            return False
+        if not self.group_name or not self.nodes:
+            return False
+        if self._thread and self._thread.is_alive():
+            return True
+        self._stop_event.clear()
+        self._thread = threading.Thread(target=self._auto_switch_loop, name='clash-auto-switch', daemon=True)
+        self._thread.start()
+        logger.info(
+            f"Clash 自动切换已启动（策略组: {self.group_name}，节点数: {len(self.nodes)}，"
+            f"间隔: {self.switch_interval} 秒）"
+        )
+        return True
+
+    def stop(self):
+        """停止自动切换线程并释放控制 API 连接（幂等）"""
+        self._stop_event.set()
+        thread = self._thread
+        if thread and thread.is_alive():
+            thread.join(timeout=5)
+        self._thread = None
+        if self._api:
+            self._api.close()
+
+    def _auto_switch_loop(self):
+        while not self._stop_event.wait(self.switch_interval):
+            self.switch_node()
+
+    def describe(self) -> str:
+        """生成当前代理状态摘要"""
+        auto = '开启' if (self.auto_switch and self.api_ok and self.nodes) else '关闭'
+        return (
+            f"http://{self.proxy_host}:{self.proxy_port}｜策略组: {self.group_name or '未探测'}｜"
+            f"节点: {self.current_node or '未知'}｜自动切换: {auto}"
+        )
 
 
 @dataclass
@@ -254,12 +523,16 @@ class SMSInterface:
 
         return request_config
 
-    def send(self, phone: str) -> bool:
-        """发送短信请求；超时/连接类异常按 retries 重试，其余异常分类记录"""
+    def send(self, phone: str, proxies: Optional[Dict[str, str]] = None) -> bool:
+        """发送短信请求；proxies 为 requests 代理字典（如 Clash），None 表示直连；
+        超时/连接类异常按 retries 重试，其余异常分类记录"""
         attempts = self.retries + 1
+        via = '（Clash 代理）' if proxies else ''
         for attempt in range(attempts):
             try:
                 config = self.build_request(phone)
+                if proxies:
+                    config['proxies'] = proxies
             except (KeyError, TypeError, ValueError, AttributeError) as e:
                 detail = mask_sensitive_text(f"{type(e).__name__}: {e}")
                 logger.error(
@@ -281,28 +554,28 @@ class SMSInterface:
                 if retryable and attempt < self.retries:
                     wait = min(0.5 * (attempt + 1), 2.0)
                     logger.warning(
-                        f"{self.name} 请求异常[{category}]（第 {attempt + 1}/{attempts} 次尝试）: "
+                        f"{self.name} 请求异常[{category}]{via}（第 {attempt + 1}/{attempts} 次尝试）: "
                         f"{detail}；{wait:.1f}s 后重试；建议: {hint}"
                     )
                     time.sleep(wait)
                     continue
                 retry_note = '' if retryable else '，不重试'
                 logger.error(
-                    f"{self.name} 请求失败[{category}]（已尝试 {attempt + 1}/{attempts} 次{retry_note}）: "
+                    f"{self.name} 请求失败[{category}]{via}（已尝试 {attempt + 1}/{attempts} 次{retry_note}）: "
                     f"{detail}；建议: {hint}"
                 )
                 return False
             except Exception as e:
                 detail = mask_sensitive_text(f"{type(e).__name__}: {e}")
-                logger.error(f"{self.name} 请求失败[未预期异常]（不重试）: {detail}")
+                logger.error(f"{self.name} 请求失败[未预期异常]{via}（不重试）: {detail}")
                 return False
 
             success, reason = self._evaluate_response_detail(response)
             if success:
-                logger.debug(f"{self.name}: HTTP {response.status_code} -> 成功")
+                logger.debug(f"{self.name}: HTTP {response.status_code} -> 成功{via}")
                 return True
             logger.warning(
-                f"{self.name} 请求失败[响应异常]（不重试）: HTTP {response.status_code}，{reason}"
+                f"{self.name} 请求失败[响应异常]{via}（不重试）: HTTP {response.status_code}，{reason}"
             )
             return False
 
@@ -816,6 +1089,8 @@ class InterfaceManager:
         settings = {} if settings_raw is None else settings_raw
         if not isinstance(settings, dict):
             raise ValueError("settings 必须是对象")
+        settings = dict(settings)
+        settings['clash'] = normalize_clash_settings(settings.get('clash'))
 
         raw_timeout = settings.get('default_timeout', 5)
         if isinstance(raw_timeout, bool) or not isinstance(raw_timeout, int) or raw_timeout <= 0:
@@ -1029,7 +1304,34 @@ class SMSBoomEngine:
         self.ui = UIController()
         self.settings = self.interface_manager.settings
         self.is_running = False
+        self.clash_service: Optional[ClashProxyService] = None
+        self._clash_error: Optional[str] = None
         self._apply_log_level()
+        self._init_clash_proxy()
+
+    def _init_clash_proxy(self):
+        """按 settings.clash 初始化 Clash 代理；未启用或不可用时保持直连（此时不启动自动切换线程）"""
+        try:
+            cfg = normalize_clash_settings(self.settings.get('clash'))
+        except ValueError as e:
+            self._clash_error = f"settings.clash 配置无效: {e}"
+            logger.warning(f"{self._clash_error}，已保持直连")
+            return
+
+        if not cfg['enabled']:
+            logger.info("Clash 代理未启用，所有请求将直连")
+            return
+
+        service = ClashProxyService(cfg)
+        ok, message = service.initialize()
+        if not ok:
+            self.clash_service = None
+            self._clash_error = message
+            logger.warning(f"Clash 代理启用失败，已回退直连: {message}")
+            return
+
+        self.clash_service = service
+        logger.info(f"Clash 代理已就绪: {message}")
 
     def _apply_log_level(self):
         """应用配置中的日志级别；无效值记录警告并保持默认 INFO"""
@@ -1056,6 +1358,10 @@ class SMSBoomEngine:
                 print(f"{Fore.YELLOW}   已回退到默认禁用测试接口，当前无法发送请求；请检查 interfaces_complete.json 与 smsboom.log{Style.RESET_ALL}")
             if LOG_FILE_ERROR:
                 print(f"{Fore.YELLOW}⚠️  日志文件不可写，日志已改输出到终端: {LOG_FILE_ERROR}{Style.RESET_ALL}")
+            if self.clash_service:
+                print(f"{Fore.GREEN}🌐 Clash 代理已启用: {self.clash_service.describe()}{Style.RESET_ALL}")
+            elif self._clash_error:
+                print(f"{Fore.YELLOW}⚠️  Clash 代理不可用，已回退直连: {self._clash_error}{Style.RESET_ALL}")
 
             # 获取手机号
             phone = self.ui.get_phone_input()
@@ -1083,6 +1389,9 @@ class SMSBoomEngine:
         except Exception as e:
             logger.exception(f"程序异常[{type(e).__name__}]: {e}")
             print(f"{Fore.RED}✗ 程序错误[{type(e).__name__}]: {e}\n详情见 smsboom.log{Style.RESET_ALL}")
+        finally:
+            if self.clash_service:
+                self.clash_service.stop()
 
     def _execute_campaign(self, phone: str):
         """执行短信发送活动"""
@@ -1102,6 +1411,12 @@ class SMSBoomEngine:
         self.health_manager.run_health_probe(self.interface_manager.interfaces)
         input(f"{Fore.CYAN}按 Enter 开始执行...{Style.RESET_ALL}")
 
+        if self.clash_service and self.clash_service.start():
+            print(
+                f"{Fore.GREEN}🔁 Clash 节点自动切换已启动（每 {self.clash_service.switch_interval} 秒切换一次）"
+                f"{Style.RESET_ALL}"
+            )
+
         while True:
             self.ui.clear_screen()
             self.ui.print_logo()
@@ -1110,6 +1425,12 @@ class SMSBoomEngine:
             print(f"{Fore.CYAN}{'='*50}")
             print(f"{Fore.MAGENTA}📱 目标号码: {UIController.mask_phone(phone)}")
             print(f"{Fore.MAGENTA}🔄 循环次数: {cycle_count}")
+            if self.clash_service:
+                node = self.clash_service.current_node or '未知'
+                print(f"{Fore.MAGENTA}🌐 代理模式: Clash（当前节点: {node}）")
+                logger.debug(f"第 {cycle_count} 轮 Clash 当前节点: {node}")
+            else:
+                print(f"{Fore.MAGENTA}🌐 代理模式: 直连")
             print(f"{Fore.CYAN}{'='*50}{Style.RESET_ALL}\n")
 
             # 获取智能调度任务列表
@@ -1129,7 +1450,8 @@ class SMSBoomEngine:
 
             # 执行任务
             for task in tasks:
-                success = task.send(phone)
+                proxies = self.clash_service.get_proxy() if self.clash_service else None
+                success = task.send(phone, proxies=proxies)
                 tracker.update(success)
                 tracker.display()
                 round_results.append((task.name, success))
