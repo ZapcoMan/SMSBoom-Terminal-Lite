@@ -1,10 +1,10 @@
 # 代码架构说明
 
-本文档汇集原 README 中关于代码结构、核心组件、调度算法与错误处理的详细内容。项目入口为 `SMSBoom_Refactored.py`（单文件，1188 行）。
+本文档汇集原 README 中关于代码结构、核心组件、调度算法、错误处理与 Clash 代理集成的详细内容。项目入口为 `SMSBoom_Refactored.py`（单文件，1510 行）。
 
 ## 核心组件
 
-采用面向对象设计，主要包含 6 个核心类（`SMSInterface`、`InterfaceHealthManager`、`InterfaceManager`、`ProgressTracker`、`UIController`、`SMSBoomEngine`），以及 3 个枚举（`RequestMethod`、`ContentType`、`InterfaceGrade`）与 1 个数据类（`HealthStatus`）：
+采用面向对象设计，主要包含 8 个核心类（`SMSInterface`、`InterfaceHealthManager`、`InterfaceManager`、`ProgressTracker`、`UIController`、`SMSBoomEngine`、`ClashAPI`、`ClashProxyService`），以及 3 个枚举（`RequestMethod`、`ContentType`、`InterfaceGrade`）与 1 个数据类（`HealthStatus`）：
 
 ### 1. SMSInterface - 短信接口配置类
 
@@ -14,7 +14,7 @@
 - 自动处理 JSON（含 `""{{...}}""` 历史格式归一化）、表单与纯文本三种内容类型
 - 自动合并 URL 路径中的重复斜杠、剔除手写的 `Content-Length`
 - 支持按异常类型决定是否重试（`retries`）与 TLS 校验开关（`verify_tls`，默认开启）
-- `build_request()` 生成请求参数；`send()` 发起请求并通过 `_evaluate_response_detail()` 返回判定结果与失败原因，`_evaluate_response()` 保留为布尔包装
+- `build_request()` 生成请求参数；`send(phone, proxies=None)` 发起请求并通过 `_evaluate_response_detail()` 返回判定结果与失败原因，`_evaluate_response()` 保留为布尔包装；`proxies` 非空时附加到请求配置中（经 Clash 代理），并在失败日志标注 `（Clash 代理）`
 
 ### 2. InterfaceHealthManager - 健康管理器
 
@@ -51,8 +51,10 @@
 - 整合所有组件
 - 控制程序主流程
 - 管理循环执行逻辑，读取 `settings` 中的延迟/日志级别/TLS 配置；延迟或 `log_level` 无效时记录警告并回退默认值
-- 启动时在终端提示配置加载警告与日志回退状态
-- 分类处理程序级异常：`Ctrl+C`（保存健康缓存）、`EOFError`（无输入退出）、`OSError`（系统/文件错误）、其他 `Exception`（记录堆栈并显示异常类型与日志位置）
+- 初始化 Clash 代理（`_init_clash_proxy()`）：未启用或不可用时回退直连；启动界面显示代理状态；用户按 Enter 后启动自动切换线程，每个任务把当前 `proxies` 传入 `task.send()`
+- 启动时在终端提示配置加载警告、日志回退状态与 Clash 代理状态
+- 分类处理程序级异常：`Ctrl+C`（保存健康缓存）、`EOFError`（无输入退出）、`OSError`（系统/文件错误）、其他 `Exception`（记录堆栈并显示异常类型与日志位置）；`finally` 中停止 Clash 自动切换线程
+- 启动界面显示状态行（目标号码、循环次数、代理模式：Clash/直连）
 
 ## 设计优势
 
@@ -61,6 +63,28 @@
 - ✅ **类型安全** - 使用 Python 类型提示和数据类
 - ✅ **组件独立** - 各类职责单一，便于分别验证（当前仓库未附自动化单元测试）
 - ✅ **可扩展性强** - 轻松添加新接口或功能模块
+
+## Clash 代理集成
+
+### 7. ClashAPI - 控制 API 客户端
+
+- 通过关闭 `trust_env` 的 `requests.Session` 访问 Clash 外部控制 API（默认 `http://127.0.0.1:9090`），避免继承系统代理环境变量
+- `get_proxies()` 获取全部代理/策略组；`switch_proxy(group, node)` 调用 `PUT /proxies/{group}` 切换节点；`auto_detect_group()` 优先 `Proxy`/`PROXY`/`全局`/`GLOBAL`，否则第一个 `Selector` 组
+- 配置了 `secret` 时附加 `Authorization: Bearer <secret>` 头；`secret` 支持 `${VAR}` 展开
+
+### 8. ClashProxyService - 代理服务
+
+- 配置经 `normalize_clash_settings()` 校验并补全默认值；`initialize()` 先探测 `proxy_host:proxy_port` 端口，再探测控制 API、策略组、节点列表与当前节点
+- 端口不可连接：返回不可用并回退直连；控制 API 不可用或无可用策略组：仍保留代理端口按固定节点发送，仅禁用自动切换并记录警告
+- `get_proxy()` 返回 `{'http': 'http://host:port', 'https': 'http://host:port'}`；`start()/stop()` 管理后台自动切换线程（`Event.wait(switch_interval)`），`switch_node(node=None)` 可手动切换节点
+- 自动切换线程名为 `clash-auto-switch`（daemon），退出时 `stop()` 设置事件、等待线程结束并关闭控制 API 会话
+
+### 请求流程
+
+1. `SMSBoomEngine.__init__()` 中 `_init_clash_proxy()` 读取 `settings.clash`：未启用保持直连；启用则创建 `ClashProxyService` 并探测，失败时记录 `_clash_error` 供启动界面提示
+2. 启动界面显示 Clash 状态（已启用/不可用回退直连）；用户按 Enter 开始后，如满足 `auto_switch`、控制 API 可用且节点非空则启动自动切换线程
+3. 主循环每个任务调用 `clash_service.get_proxy()`，以 `task.send(phone, proxies=proxies)` 传给 `requests`；未启用/不可用则为 `None` 直连
+4. `start()` 的 `finally` 中调用 `clash_service.stop()`，确保 `Ctrl+C`、无可用任务或异常退出时都会停止线程
 
 ## 错误处理与异常分类
 
@@ -71,7 +95,7 @@
 `InterfaceManager.load_from_config()` 在加载 `interfaces_complete.json` 时校验：
 
 - 根节点为对象，且 `interfaces` 为数组、`settings` 为对象；
-- `settings.default_timeout` 为正整数、`max_retries` 为 `>=0` 整数、`verify_tls` 为布尔；
+- `settings.default_timeout` 为正整数、`max_retries` 为 `>=0` 整数、`verify_tls` 为布尔；`settings.clash` 为对象，`enabled`/`auto_switch` 为布尔、`api_url` 以 `http(s)://` 开头、`secret`/`proxy_host`/`group` 为字符串、`proxy_port` 为 1-65535 整数、`switch_interval` 为 `>=1` 整数；
 - 接口 `name` 非空且不重复、`url` 非空字符串、`headers`/`params` 为对象（缺省按空对象）、`method` 为 GET/POST/PUT/DELETE（忽略大小写）、`content_type` 为支持的三种之一、`data_template` 为字符串或 null；
 - 接口 `timeout` 为正整数（缺省取 settings）、`enabled`/`verify_tls` 为布尔、`weight` 为 `>=1` 整数、`retries` 为 `>=0` 整数。
 
@@ -95,7 +119,7 @@
 | `连接被重置` | `ConnectionError` 含 reset/aborted/broken pipe/remote closed | ✅ | 可能被风控或临时断开，可稍后重试 |
 | `连接失败` | 其他 `ConnectionError` | ✅ | 检查网络、代理或目标服务 |
 | `TLS/SSL 错误` | `SSLError` 或含 ssl/certificate 的连接错误 | ❌ | 检查系统时间/代理/证书，确认站点可信后再考虑关闭 `verify_tls` |
-| `代理连接失败` | `ProxyError` | ❌ | 检查代理配置 |
+| `代理连接失败` | `ProxyError` | ❌ | 检查系统/环境变量代理配置；启用 Clash 时确认 Clash 已运行、`proxy_port` 与控制 API 配置正确 |
 | `域名解析失败` | `ConnectionError` 含 DNS 解析失败特征 | ❌ | 检查域名、DNS 或网络 |
 | `重定向过多` | `TooManyRedirects` | ❌ | 检查 URL 是否失效或跳转验证页 |
 | `URL 配置错误` | `InvalidURL`/`MissingSchema`/`InvalidSchema`/`URLRequired` | ❌ | 检查 `url` 格式 |
