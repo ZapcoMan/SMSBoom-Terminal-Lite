@@ -292,11 +292,7 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 
 **因为原接口绝大部分已经失效。** 上游及旧版配置中的几十个接口，经过实际请求验证，许多已出现：目标接口下线或改版、鉴权/签名/参数格式变更、需要新的动态 token、返回业务失败或直接超时拒绝等情况，继续保留只会产生大量失败请求、拉低健康评级并干扰调度。
 
-因此当前项目只保留实测**仍能有效请求的少数接口**（`selected_interfaces.json` 中的 9 条，其中 8 条结构有效、每轮共调度 24 次）：
-
-- `interfaces_complete.json` 与 `interface_health_cache.json` 同步精简为这 9 条，其余失效接口已删除
-- `.env` / `.env.example` 随之只保留这 9 条接口实际需要的 1 个变量 `SMSBOOM_I08_REFERER_OPENID`
-- `target_companies_interfaces.json` 单独保留「贪玩科技 / 简单一百」对应的 2 条接口供测试
+因此当前项目只保留实测**仍能有效请求的少数接口**
 
 失效接口不再从旧配置或 Git 历史中恢复；若某个接口后续恢复可用，可按第 5 条的方式重新添加。
 
