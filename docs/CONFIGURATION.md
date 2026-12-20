@@ -63,7 +63,7 @@
 | `[文件读取错误]` | 文件缺失、权限不足或 IO 异常 | 提示异常类型与路径 |
 | `[字段校验错误]` | `settings` 或接口字段类型/取值不合法、`name` 重复、接口不是对象等 | 指出第几个接口/接口名与具体字段，例如 `接口「短信8」的 weight 必须是 >=1 的整数: 0`、`第 2 个接口 name 重复: 短信8` |
 
-顶层还要求根节点为对象、`interfaces` 为数组且非空、`settings` 为对象；`settings` 的 `default_timeout` 须为正整数、`max_retries` 须为 `>=0` 整数、`verify_tls` 须为布尔。详细日志与异常分类见 [ARCHITECTURE.md](ARCHITECTURE.md#错误处理与异常分类)。
+顶层还要求根节点为对象、`interfaces` 为数组且非空、`settings` 为对象；`settings` 的 `default_timeout` 须为正整数、`max_retries` 须为 `>=0` 整数、`verify_tls` 须为布尔，`settings.clash` 的字段校验见下文「Clash 代理（`settings.clash`）」。详细日志与异常分类见 [ARCHITECTURE.md](ARCHITECTURE.md#错误处理与异常分类)。
 
 ## 全局运行参数（`settings`）
 
@@ -78,6 +78,46 @@
 | `enable_logging` | true | 保留字段，当前代码未读取；日志始终启用，优先写入 `smsboom.log`，不可写时回退终端 stderr |
 | `log_level` | `INFO` | 日志级别：DEBUG/INFO/WARNING/ERROR/CRITICAL；无效值记录警告并保持默认 INFO |
 | `verify_tls` | true | 全局 TLS 校验证书开关；加载时校验为布尔值 |
+| `clash` | 对象（`enabled=false`） | 可选 Clash 代理配置，加载时按字段校验类型与范围，详见下一节 |
+
+## Clash 代理（`settings.clash`）
+
+项目默认直连；将 `settings.clash.enabled` 设为 `true` 后，`SMSInterface.send()` 会给每个请求附加 `proxies`，经 Clash 本地 HTTP 代理发出。字段如下：
+
+| 字段 | 当前值/默认值 | 说明 |
+|------|---------------|------|
+| `enabled` | false | 是否启用 Clash 代理；加载时校验为布尔。`false` 时不创建代理服务，全部请求直连 |
+| `api_url` | `http://127.0.0.1:9090` | Clash 外部控制 API（`external-controller`），须以 `http://` 或 `https://` 开头 |
+| `secret` | 空字符串 | 控制 API 的 Bearer 密钥；支持 `${VAR}` 占位（从系统环境变量或同目录 `.env` 展开）；为空则不发送 Authorization 头 |
+| `proxy_host` | `127.0.0.1` | Clash HTTP 代理监听地址（非空字符串） |
+| `proxy_port` | `7899` | Clash HTTP 代理端口（1-65535 整数，需与 Clash 配置的 `mixed-port`/`port` 一致） |
+| `auto_switch` | true | 是否启动后台线程定时切换节点（布尔） |
+| `switch_interval` | 30 | 自动切换间隔秒数（`>=1` 整数）；到时间后切换到策略组节点列表的下一个节点 |
+| `group` | `""` | 策略组名；空串表示自动探测（优先 `Proxy`/`PROXY`/`全局`/`GLOBAL` 中的 `Selector` 组，否则第一个 `Selector` 组） |
+
+配置示例（位于 `interfaces_complete.json` 的 `settings` 中）：
+
+```json
+"clash": {
+  "enabled": true,
+  "api_url": "http://127.0.0.1:9090",
+  "secret": "",
+  "proxy_host": "127.0.0.1",
+  "proxy_port": 7899,
+  "auto_switch": true,
+  "switch_interval": 30,
+  "group": ""
+}
+```
+
+行为说明：
+
+- **启动探测**：`SMSBoomEngine` 初始化时检测 `proxy_host:proxy_port` 端口连通性；不可连接则记录警告、启动界面显示黄色提示并**回退直连**，不会因 Clash 未启动导致全部请求失败。
+- **控制 API 异常**：端口可连接但控制 API 不可用，或未找到 `Selector` 策略组/节点列表为空时，仍使用固定代理端口发送请求，但禁用自动切换并在界面/日志提示。
+- **自动切换**：用户按 Enter 开始执行后，若 `auto_switch=true`、控制 API 可用且节点非空，后台线程每 `switch_interval` 秒调用 `PUT /proxies/{group}` 切换到下一个节点；切换失败只记警告不中断主循环；退出或 `Ctrl+C` 时停止线程。
+- **请求关联**：`SMSInterface.send(phone, proxies=...)` 会把代理字典传给 `requests`，失败日志标注 `（Clash 代理）`；代理连接失败归类为 `代理连接失败`（不重试）。
+- **API 访问隔离**：调用本地控制 API 的会话关闭 `trust_env`，不会继承 `HTTP_PROXY`/`HTTPS_PROXY` 环境变量。
+- **配置校验**：`settings.clash` 必须为对象，字段类型/范围不合法时在加载阶段抛出 `[字段校验错误]`（携带具体字段名），例如 `settings.clash.proxy_port 必须是 1-65535 的整数`。
 
 ## 占位符使用
 
