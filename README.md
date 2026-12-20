@@ -1,11 +1,12 @@
 # SMSBoom-Terminal-Lite
 
 <div align="center">
-![Python](https://img.shields.io/badge/Python-3.8%2B-blue)
-![requests](https://img.shields.io/badge/requests-2.34.2-brightgreen)
-![Interfaces](https://img.shields.io/badge/Interfaces-9-orange)
-![Health](https://img.shields.io/badge/Health%20Check-8%2F9%20valid-green)
-![License](https://img.shields.io/badge/License-GPL--3.0-yellow)
+
+<a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.8%2B-blue" alt="Python 3.8+"></a>
+<a href="https://pypi.org/project/requests/"><img src="https://img.shields.io/badge/requests-2.34.2-brightgreen" alt="requests 2.34.2"></a>
+<a href="#-接口配置"><img src="https://img.shields.io/badge/Interfaces-9-orange" alt="Interfaces 9"></a>
+<a href="#-健康缓存与调度"><img src="https://img.shields.io/badge/Health%20Check-8%2F9%20valid-green" alt="Health Check 8/9 valid"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-yellow" alt="License GPL-3.0"></a>
 
 **基于 Python 的配置驱动终端短信接口测试工具（二次开发版）**
 
