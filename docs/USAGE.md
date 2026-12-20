@@ -18,6 +18,14 @@
 感谢上一个项目的作者：https://github.com/MallocPointer/SMSBoom-Terminal
 ```
 
+若在 `interfaces_complete.json` 的 `settings.clash` 中启用代理，启动界面还会多显示一行状态：
+
+```
+🌐 Clash 代理已启用: http://127.0.0.1:7899｜策略组: Proxy｜节点: 节点A｜自动切换: 开启
+```
+
+若代理端口不可连接，则显示黄色警告并回退直连：`⚠️  Clash 代理不可用，已回退直连: ...`。
+
 ### 输入阶段
 
 ```
@@ -30,14 +38,22 @@
 
 ```
 按 Enter 开始执行...
-```
 
 ### 执行过程
+
+启用 Clash 自动切换时，按 Enter 后会先输出：
+
+```
+🔁 Clash 节点自动切换已启动（每 30 秒切换一次）
+```
+
+每轮开始的状态面板示例（直连模式；Clash 模式会显示 `🌐 代理模式: Clash（当前节点: 节点A）`）：
 
 ```
 ==================================================
 📱 目标号码: 138****8000
 🔄 循环次数: 1
+🌐 代理模式: 直连
 ==================================================
 
 [████████████░░░░░░░░░░░░] 50% | 成功: 12 | 失败: 0 | 任务: 12/24
@@ -199,10 +215,33 @@
 
 **A**: 不会。
 
-- **配置加载**：先做 JSON 语法、UTF-8 编码、文件读取与字段级校验（`name` 非空且唯一、`url`、`method`、`content_type`、`headers`/`params` 类型、`timeout`、`weight`、`retries`、布尔开关及 `settings` 数值范围）。失败时按 `[JSON 格式错误]`、`[编码错误]`、`[文件读取错误]`、`[字段校验错误]` 写日志，启动界面显示黄色警告，并回退到默认禁用测试接口，不会带着坏配置发请求；修正 `interfaces_complete.json` 后重启即可。
+- **配置加载**：先做 JSON 语法、UTF-8 编码、文件读取与字段级校验（`name` 非空且唯一、`url`、`method`、`content_type`、`headers`/`params` 类型、`timeout`、`weight`、`retries`、布尔开关、`settings` 数值范围与 `settings.clash` 字段）。失败时按 `[JSON 格式错误]`、`[编码错误]`、`[文件读取错误]`、`[字段校验错误]` 写日志，启动界面显示黄色警告，并回退到默认禁用测试接口，不会带着坏配置发请求；修正 `interfaces_complete.json` 后重启即可。
 - **健康缓存读取**：编码/IO/JSON/顶层结构错误会分类警告并忽略旧缓存重建；单条记录字段无效只跳过该条并汇总跳过数量，其余记录继续使用。
 - **健康缓存写入**：先写 `interface_health_cache.json.tmp` 再原子替换，失败时记录 `[权限不足]`/`[文件写入错误]`/`[序列化错误]`，不会中断主循环。
 - **请求发送**：单个接口构建失败或出现异常只影响该接口本次请求，不会中断其他接口。
+
+### Q12: 如何让请求走 Clash 代理？
+
+**A**: 修改 `interfaces_complete.json` 中 `settings.clash`（默认关闭）：
+
+```json
+"clash": {
+  "enabled": true,
+  "api_url": "http://127.0.0.1:9090",
+  "secret": "",
+  "proxy_host": "127.0.0.1",
+  "proxy_port": 7899,
+  "auto_switch": true,
+  "switch_interval": 30,
+  "group": ""
+}
+```
+
+- `proxy_port` 要与 Clash 的 HTTP 代理端口一致（示例为 `7899`）；`api_url`/`secret` 对应 Clash 的 `external-controller` 与密钥
+- 启动时会先检测代理端口；端口不可用会警告并**回退直连**。控制 API 不可用或没有 `Selector` 策略组时仍按固定节点代理，但不会自动切换
+- `auto_switch=true` 时，开始执行后后台每 `switch_interval` 秒切换到下一个节点；`Ctrl+C` 退出时停止线程
+- `group` 留空自动探测，也可填具体策略组名（如 `Proxy`）
+- 想恢复直连时把 `enabled` 设为 `false` 即可；详细字段说明见 [CONFIGURATION.md](CONFIGURATION.md#clash-代理settingsclash)
 
 ## 开发路线图
 
@@ -219,6 +258,7 @@
 - [x] 凭据环境变量外置（`.env` / `.env.example` 精简为 1 个变量）
 - [x] 路径与工作目录解耦、业务级成功判定、请求重试、TLS 校验默认开启
 - [x] 错误处理细化（请求异常分类与重试策略、配置字段校验、健康缓存容错与原子写入、日志脱敏与不可写回退、程序级异常提示）
+- [x] 可选 Clash 代理支持（`settings.clash` 开关、策略组自动探测、后台定时切换节点、不可用回退直连）
 - [x] README 按模板重写，详细文档拆分到 `docs/`
 
 
