@@ -24,9 +24,9 @@ SMSBoom-Terminal-Lite 是一个单文件、配置驱动的 Python 终端工具�
 > ⚠️ **免责声明**：本工具仅用于学习交流与授权范围内的安全测试，请确保使用符合当地法律法规，任何滥用行为导致的后果由使用者自行承担。
 
 > 📚 **原 README 多余内容去向**：原说明书中较长的架构、配置字段、运行示例、注意事项、防护建议、完整 FAQ 与路线图已拆分到 `docs/` 目录：
-> - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 代码架构、核心组件、健康评级与调度算法、请求判定、重试与日志
-> - [docs/CONFIGURATION.md](docs/CONFIGURATION.md) — 接口配置字段、全局 `settings`、占位符、凭据与环境变量、结构校验规则
-> - [docs/USAGE.md](docs/USAGE.md) — 运行示例、注意事项、防护建议、完整 FAQ、开发路线图
+> - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 代码架构、核心组件、健康评级与调度算法、请求判定、错误处理与异常分类、重试与日志
+> - [docs/CONFIGURATION.md](docs/CONFIGURATION.md) — 接口配置字段、全局 `settings`、占位符、凭据与环境变量、结构校验规则、配置加载校验与错误提示
+> - [docs/USAGE.md](docs/USAGE.md) — 运行示例、注意事项、防护建议、完整 FAQ、错误排查、开发路线图
 
 ### ✨ 核心特性
 
@@ -37,6 +37,7 @@ SMSBoom-Terminal-Lite 是一个单文件、配置驱动的 Python 终端工具�
 - 🔐 **凭据集中管理**：Cookie / Token / 签名统一走 `${SMSBOOM_*}` 环境变量，真实值放 `.env` 随仓库提供
 - ⚙️ **全局参数可配**：超时、重试、请求间隔、轮次间隔、日志级别、TLS 校验均在 `settings` 中配置
 - 🛡️ **安全默认值**：TLS 证书校验默认开启、手机号严格校验并脱敏展示、缺失环境变量的接口直接跳过
+- 🧯 **分类错误处理**：请求异常按超时/连接/TLS/代理/DNS/URL 等分类决定是否重试并给出建议；配置字段校验、缓存容错、日志脱敏与不可写回退
 - 📝 **路径无关**：配置、缓存、日志、`.env` 均按脚本所在目录解析，可从任意工作目录启动
 
 ### 🛠️ 技术栈
@@ -47,7 +48,7 @@ SMSBoom-Terminal-Lite 是一个单文件、配置驱动的 Python 终端工具�
 | **HTTP 请求** | requests 2.34.2、urllib3 2.8.1 |
 | **终端界面** | colorama 0.4.6（终端彩色输出；进度条与清屏由脚本自身实现） |
 | **配置** | JSON（接口配置 + 健康缓存）、`.env`（环境变量） |
-| **日志** | 标准库 `logging`，输出到 `smsboom.log` |
+| **日志** | 标准库 `logging`，输出到 `smsboom.log`（不可写时回退 stderr）；手机号与常见凭据参数自动脱敏 |
 | **许可证** | GNU General Public License v3.0 |
 
 ---
@@ -131,7 +132,7 @@ python SMSBoom_Refactored.py
 ```
 SMSBoom-Terminal-Lite/
 ├── 📄 README.md                    # 项目说明（本文件）
-├── 📄 SMSBoom_Refactored.py        # 主程序（909 行，单文件）
+├── 📄 SMSBoom_Refactored.py        # 主程序（1188 行，单文件）
 ├── 📄 interfaces_complete.json     # 接口配置（9 个接口 + settings + statistics）
 ├── 📄 interface_health_cache.json  # 接口健康缓存（运行后自动更新）
 ├── 📄 requirements.txt             # Python 依赖清单
@@ -164,6 +165,7 @@ SMSBoom-Terminal-Lite/
 | 首轮调度任务 | 结构校验后调用 `InterfaceManager.get_weighted_tasks()` | ✅ 24 个任务（8 个有效接口 × A 级权重 3） |
 | 健康缓存 | `interface_health_cache.json` | 9 条接口均有记录（最近写入 `2026-12-20 08:21:06`）；`request_url9` 仍是旧的 A 级有效记录，下次开始前结构校验会将其改为无效并跳过 |
 | 业务判定 / 重试 / TLS / 占位符 | 开发期桩响应测试（`requests` 替换为假响应） | ✅ 已覆盖验证，仓库未保留测试脚本 |
+| 错误处理 | 异常分类、配置字段校验、缓存容错、发送重试的本地验证 | ✅ 全部通过（分类结果、重试次数与回退行为符合预期） |
 
 **快速自检：**
 
@@ -212,13 +214,13 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 
 | 字段 | 当前值 | 说明 |
 |------|--------|------|
-| `default_timeout` | 5 | 接口未单独指定时的超时秒数 |
-| `max_retries` | 3 | 仅连接/超时类异常的重试次数 |
-| `delay_between_requests` | 0.05 | 单个任务之间的间隔秒数 |
-| `delay_between_cycles` | 5 | 每轮结束后的倒计时秒数 |
-| `enable_logging` | true | 保留字段（当前代码未读取，日志始终启用） |
-| `log_level` | INFO | 日志级别：DEBUG / INFO / WARNING / ERROR / CRITICAL |
-| `verify_tls` | true | 全局 TLS 证书校验开关 |
+| `default_timeout` | 5 | 接口未单独指定时的超时秒数（正整数） |
+| `max_retries` | 3 | 可重试类异常（超时、连接被拒绝/重置/一般连接失败）的重试次数；TLS/代理/DNS/重定向/URL 错误不重试 |
+| `delay_between_requests` | 0.05 | 每个任务执行后的间隔秒数（无效时警告并回退 0.05） |
+| `delay_between_cycles` | 5 | 每轮结束后的倒计时秒数（无效时警告并回退 5） |
+| `enable_logging` | true | 保留字段（当前代码未读取，日志始终启用；文件不可写时回退终端） |
+| `log_level` | INFO | 日志级别：DEBUG / INFO / WARNING / ERROR / CRITICAL；无效值警告并保持 INFO |
+| `verify_tls` | true | 全局 TLS 证书校验开关（布尔值） |
 
 **凭据配置**：接口中仅使用 `${SMSBOOM_I08_REFERER_OPENID}` 一个变量，`.env` 与 `.env.example` 均只保留该变量；程序启动时自动加载脚本同目录 `.env`，且不覆盖已存在的系统环境变量。详细说明见 [docs/CONFIGURATION.md](docs/CONFIGURATION.md#凭据与环境变量)。
 
@@ -231,9 +233,28 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 - **严格输入校验**：手机号必须匹配 `^1[3-9]\d{9}$`；确认与终端展示使用脱敏格式（`138****8000`）
 - **不信任 HTTP 200**：叠加响应体业务码与失败文案判定，避免把业务失败计为成功
 - **路径与工作目录解耦**：配置、缓存、日志、`.env` 全部相对脚本目录解析，避免从其他目录启动时静默回退
-- **配置异常可回退**：配置解析失败时记录错误并回退到默认禁用测试接口，不会以空列表崩溃
-- **日志隔离**：`smsboom.log` 仅写脚本同目录并被 `.gitignore` 忽略，不入版本库
+- **配置异常可回退**：加载前做字段级校验（名称唯一、URL、方法、类型、数值范围与布尔开关），失败按 `[JSON 格式错误]`/`[编码错误]`/`[文件读取错误]`/`[字段校验错误]` 记录，终端显示警告并回退默认禁用测试接口
+- **异常隔离**：单个接口请求构建失败、未预期请求异常或响应失败只影响该接口本次请求，不中断主循环
+- **日志脱敏与回退**：`smsboom.log` 仅写脚本同目录并被 `.gitignore` 忽略，不入版本库；日志掩码手机号与 `token/openid/key/secret/password/sessionid/authorization` 参数，不记录响应正文；日志文件不可写时回退 stderr 并提示
+- **健康缓存容错**：读取时损坏记录分类警告并尽量跳过保留有效条目；写入先写 `.tmp` 再原子替换，失败按权限/写入/序列化分类记录
 - **凭据提醒**：`.env` 含真实第三方凭据并随仓库提交，请仅在可信/私有仓库使用；如外泄请到对应平台重置/轮换
+
+---
+
+## 🧯 错误处理与提示
+
+程序对配置、请求、响应、缓存、日志及程序级异常分类记录，日志带 `[类别]` 标记与处理建议：
+
+| 场景 | 日志标记 / 分类 | 处理行为 |
+|------|-----------------|----------|
+| 配置加载 | `[JSON 格式错误]` `[编码错误]` `[文件读取错误]` `[字段校验错误]` | 指出行列号或具体接口与字段，回退默认禁用测试接口并在启动界面警告 |
+| 可重试请求异常 | `[连接超时]` `[读取超时]` `[请求超时]` `[连接被拒绝]` `[连接被重置]` `[连接失败]` | 等待 `min(0.5×尝试序号, 2.0)` 秒后重试，总计最多 `retries + 1` 次尝试 |
+| 不可重试请求异常 | `[TLS/SSL 错误]` `[代理连接失败]` `[域名解析失败]` `[重定向过多]` `[URL 配置错误]` `[请求异常]` | 只尝试一次，日志给出对应排查建议 |
+| 响应异常 | `[响应异常]`（附 HTTP 状态或业务字段原因） | 不重试，本次请求计失败，不输出响应正文 |
+| 缓存读写 | `[权限不足]` `[文件写入错误]` `[序列化错误]` 等 | 读取容错跳过无效条目；写入 `.tmp` 后原子替换，失败不中断主循环 |
+| 程序级异常 | `EOFError` / `OSError` / 其他 `Exception` | 分类提示；未知异常记录完整堆栈并提示查看 `smsboom.log` |
+
+📖 详细分类表与提示见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#错误处理与异常分类) 与 [docs/USAGE.md](docs/USAGE.md#常见问题)。
 
 ---
 
@@ -250,7 +271,7 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 
 - 每轮次数：`max(1, round(weight × dynamic_weight))`，任务顺序每轮 `random.shuffle` 打乱
 - 评级采用最近 20 次结果滑动窗口，连续失败 3 次时 A/B 级降为 C 观察；无窗口数据时退回累计成功率
-- 每轮结束后持久化到 `interface_health_cache.json`（`success_count`、`fail_count`、`grade`、`structurally_valid`、`consecutive_fails`、`dynamic_weight`、`recent_results` 等）
+- 每轮结束后先写 `interface_health_cache.json.tmp` 再用 `os.replace()` 原子替换（含 `success_count`、`fail_count`、`grade`、`structurally_valid`、`consecutive_fails`、`dynamic_weight`、`recent_results` 等）；读取时对编码/IO/格式错误分类警告，单条损坏记录跳过、保留其余条目
 - 当前缓存含 9 条接口记录；其中 `request_url9` 仍是旧的 A 级记录，下次确认手机号后的开始前结构校验会将其标记为无效（D 级）并跳过
 
 📖 算法与缓存字段详解：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#健康评级与调度算法)
@@ -327,7 +348,7 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 本项目是对上游仓库的**二次开发**，上游地址在代码中明确保留：
 
 - **上游仓库**：[MallocPointer/SMSBoom-Terminal](https://github.com/MallocPointer/SMSBoom-Terminal)
-- **代码出处**：`SMSBoom_Refactored.py` 第 732 行免责声明文本 —— `感谢上一个项目的作者：https://github.com/MallocPointer/SMSBoom-Terminal`
+- **代码出处**：`SMSBoom_Refactored.py` 第 986 行免责声明文本 —— `感谢上一个项目的作者：https://github.com/MallocPointer/SMSBoom-Terminal`
 - **二次开发内容**：面向对象重构、配置驱动接口、结构校验与健康调度、业务级成功判定、请求重试与 TLS 校验、凭据环境变量化、路径无关化、接口与文档精简
 
 在此向上游项目的作者 **[MallocPointer](https://github.com/MallocPointer)** 及所有贡献者致以诚挚的敬意与感谢！没有上游项目的探索与开源，就没有本项目的二次开发基础。
@@ -345,4 +366,4 @@ python SMSBoom_Refactored.py                 # 启动后可见结构校验汇总
 
 *最后更新时间：2026-12-20*
 
-*最新更新：核对全部文档与代码/配置现状（Python 3.10+、结构校验非联网探活、移除已不存在的测试脚本引用）；接口精简为 9 条（8 条结构有效），`.env` 精简为 1 个变量*
+*最新更新：完善错误处理（请求异常分类与重试策略、配置字段校验、健康缓存容错与原子写入、日志脱敏与不可写回退、程序级异常提示），并同步更新 README 与 `docs/` 文档*
