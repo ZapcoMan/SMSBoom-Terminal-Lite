@@ -1,9 +1,9 @@
 {
-  "last_updated": "2026-12-20 08:17:28",
+  "last_updated": "2026-12-20 08:21:06",
   "total_interfaces": 9,
   "interfaces": {
     "短信8": {
-      "success_count": 189,
+      "success_count": 198,
       "fail_count": 1,
       "success_rate": 100.0,
       "grade": "A",
@@ -23,11 +23,19 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
         true
       ]
     },
     "短信9": {
-      "success_count": 190,
+      "success_count": 199,
       "fail_count": 0,
       "success_rate": 100.0,
       "grade": "A",
@@ -36,6 +44,14 @@
       "consecutive_fails": 0,
       "dynamic_weight": 3.0,
       "recent_results": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -62,7 +78,7 @@
       "recent_results": []
     },
     "send_icharge_sms": {
-      "success_count": 190,
+      "success_count": 199,
       "fail_count": 0,
       "success_rate": 100.0,
       "grade": "A",
@@ -82,11 +98,19 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
         true
       ]
     },
     "send_yangfedu_sms": {
-      "success_count": 186,
+      "success_count": 195,
       "fail_count": 4,
       "success_rate": 100.0,
       "grade": "A",
@@ -106,11 +130,19 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
         true
       ]
     },
     "send_request3": {
-      "success_count": 190,
+      "success_count": 199,
       "fail_count": 0,
       "success_rate": 100.0,
       "grade": "A",
@@ -119,6 +151,14 @@
       "consecutive_fails": 0,
       "dynamic_weight": 3.0,
       "recent_results": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -134,7 +174,7 @@
       ]
     },
     "send_request4": {
-      "success_count": 190,
+      "success_count": 199,
       "fail_count": 0,
       "success_rate": 100.0,
       "grade": "A",
@@ -154,11 +194,19 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
         true
       ]
     },
     "send_request8": {
-      "success_count": 147,
+      "success_count": 156,
       "fail_count": 11,
       "success_rate": 100.0,
       "grade": "A",
@@ -178,22 +226,36 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
         true
       ]
     },
     "send_request10": {
-      "success_count": 186,
-      "fail_count": 4,
-      "success_rate": 75.0,
+      "success_count": 194,
+      "fail_count": 5,
+      "success_rate": 80.0,
       "grade": "A",
       "structurally_valid": true,
-      "last_success": false,
-      "consecutive_fails": 1,
+      "last_success": true,
+      "consecutive_fails": 0,
       "dynamic_weight": 3.0,
       "recent_results": [
         true,
         true,
         true,
+        false,
+        true,
+        true,
+        false,
+        true,
+        true,
         true,
         false,
         true,
@@ -202,7 +264,9 @@
         true,
         true,
         true,
-        false
+        true,
+        true,
+        true
       ]
     }
   }
