@@ -64,3 +64,4 @@ replay_pid*
 .venv/
 __pycache__/
 .workbuddy/
+/.venv/
